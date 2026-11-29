@@ -7,7 +7,7 @@ import { useConfirmation } from "@/components/action-confirmation";
 import { authClient } from "@/lib/neon/auth-client";
 import { cacheKeys, cacheTimes, createClientCache } from "@/lib/client-cache";
 
-type Identity = { userId: string; name: string; phone: string | null; mustChangePassword: boolean; tenants: { id: string; name: string }[] };
+type Identity = { userId: string; name: string; phone: string | null; signInIdentifier: string | null; mustChangePassword: boolean; tenants: { id: string; name: string }[] };
 type Summary = { selectedTenant: { roles: string[]; cluster_count: number; unread_bills: number } };
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
@@ -98,7 +98,7 @@ function DashboardContent({ userId, client, children }: { userId: string; client
     <main className="live-main">
       {message && <p className="live-alert" role="alert">{message}</p>}
       {error ? <div className="live-alert" role="alert">{error.message}<button className="button secondary" onClick={() => { account.refetch(); if (tenant) summary.refetch(); }}>Coba lagi</button></div> : !identity || leaving ? <p role="status">{leaving ? "Keluar dari akun…" : "Memuat akun…"}</p> : <DashboardContext.Provider value={{ userId, identity, tenant, summary: currentSummary, api }}>
-        <header className="page-heading"><div><span className="eyebrow">LINGKUNGAN TERTATA, WARGA NYAMAN</span><h1>Ruang {identity.name}</h1><p>{identity.phone}</p></div>{identity.tenants.length > 0 && <label className="field"><span>Lingkungan</span><select value={tenant} onChange={event => setSelectedTenant(event.target.value)}>{identity.tenants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}</header>
+        <header className="page-heading"><div><span className="eyebrow">LINGKUNGAN TERTATA, WARGA NYAMAN</span><h1>Ruang {identity.name}</h1><p>{identity.signInIdentifier ?? identity.phone}</p></div>{identity.tenants.length > 0 && <label className="field"><span>Lingkungan</span><select value={tenant} onChange={event => setSelectedTenant(event.target.value)}>{identity.tenants.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}</header>
         {identity.mustChangePassword && pathname !== "/workspace" ? <p role="status">Membuka pengaturan kata sandi…</p> : children}
       </DashboardContext.Provider>}
     </main>

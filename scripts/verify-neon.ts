@@ -65,7 +65,7 @@ async function verify() {
   assert.equal(changed.rowCount, 1);
  });
  await json('/api/login/phone',admin,'POST',{identifier:'000000000000',password});
- const identity=await json('/api/workspace',admin);assert.equal(identity.name,'Integration administrator');assert.equal(identity.phone,null);assert.equal(identity.mustChangePassword,false);checks++;
+ const identity=await json('/api/workspace',admin);assert.equal(identity.name,'Integration administrator');assert.equal(identity.phone,null);assert.equal(identity.signInIdentifier,'000000000000');assert.equal(identity.mustChangePassword,false);checks++;
  const tenant=identity.tenants.find((t:{name:string})=>t.name==="D'Park City").id;
  const base=`/api/neighborhoods/${tenant}`;
  for (const [identifier, submitted] of [["000000000000","Wrong-password-example"],["super-admin-dpark",password],["081200000008",password]]) {
