@@ -1,3 +1,5 @@
+export const ADMIN_LOGIN_IDENTIFIER_PATTERN = /^[a-z0-9-]{1,25}$/;
+
 export function normalizePhone(value: string): string {
   let phone=value.trim().replace(/[\s().-]/g,"");
   if (phone.startsWith("0")) phone="+62"+phone.slice(1);

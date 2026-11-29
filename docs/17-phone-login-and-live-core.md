@@ -22,7 +22,7 @@ This follows the installed [Neon Auth skill](https://neon.com/.well-known/agent-
 
 ## Activate the first permanent Super Administrator
 
-The supplied administrator name and phone were saved only in the ignored `.env.local` as `PROOMAHAN_BOOTSTRAP_NAME` and `PROOMAHAN_BOOTSTRAP_PHONE`. No production password or replacement dummy password has been created.
+Set `PROOMAHAN_BOOTSTRAP_NAME` and `PROOMAHAN_BOOTSTRAP_IDENTIFIER` in the ignored `.env.local` for a new installation. Apply the database migrations before running setup.
 
 From the project root, run:
 
@@ -42,7 +42,20 @@ Initial bootstrap is a local operator action, not a public web route. To create 
 
 Do not terminate the process during its provider setup step. If the provider-policy restoration reports a failure, follow its explicit `neon neon-auth config email-password update --disable-sign-up true` repair instruction before serving the application. A failed database enrollment attempts to remove only its newly created, unlinked provider identity.
 
-After successful setup, open `/sign-in`, enter the phone number and password, and continue to `/workspace`.
+After successful setup, open `/sign-in`, enter the configured sign-in ID and password, and continue to `/workspace`.
+
+## Change an existing Super Administrator sign-in ID
+
+Apply `npm run db:migrate` and deploy the app version that reads the ID from Neon. Then run this in the Neon SQL Editor for the application's database.
+
+```sql
+UPDATE app_private.admin_login_identifiers
+SET identifier = '000000000000'
+WHERE identifier = 'super-admin-dpark'
+RETURNING identifier;
+```
+
+The query should return one row. Use the returned ID at `/sign-in` with the existing password. For later changes, use the current ID in the `WHERE` clause.
 
 ## Live features
 

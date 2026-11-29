@@ -50,7 +50,7 @@ async function verify() {
    await db.query("INSERT INTO app.tenants(name,slug) VALUES ('D''Park City','dpark-city') ON CONFLICT (slug) DO NOTHING");
   });
  }
- const result=execFileSync(process.execPath,['--experimental-strip-types','scripts/bootstrap-admin.ts','--branch',branch,'--test-input',...projectArgs],{input:JSON.stringify({name:'Integration administrator',password}),encoding:'utf8',stdio:['pipe','pipe','pipe']});
+ const result=execFileSync(process.execPath,['--experimental-strip-types','scripts/bootstrap-admin.ts','--branch',branch,'--test-input','--identifier','super-admin-dpark',...projectArgs],{input:JSON.stringify({name:'Integration administrator',password}),encoding:'utf8',stdio:['pipe','pipe','pipe']});
  assert.ok(result.includes('Super Administrator configured'));assert.ok(!result.includes(password));checks++;
  assert.ok(/Disable Sign Up:\s*true/.test(cli(['neon-auth','config','email-password','get','--branch',branch])));checks++;
  server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--port','3003','--hostname','127.0.0.1'],{env,stdio:['ignore','pipe','pipe']});
@@ -59,11 +59,16 @@ async function verify() {
  const admin:Jar=new Map();const resident:Jar=new Map();const oldResident:Jar=new Map();
  await request('/api/workspace',undefined,'GET',undefined,401);
  await request('/api/auth/sign-in/email',undefined,'POST',{email:'not-used@example.test',password},403);
- await json('/api/login/phone',admin,'POST',{identifier:'super-admin-dpark',password});
+ await json('/api/login/phone',new Map(),'POST',{identifier:'super-admin-dpark',password});
+ await withFixtureDatabase(branchEnv.DATABASE_URL_UNPOOLED, async db => {
+  const changed = await db.query("UPDATE app_private.admin_login_identifiers SET identifier=$1 WHERE identifier=$2", ['000000000000','super-admin-dpark']);
+  assert.equal(changed.rowCount, 1);
+ });
+ await json('/api/login/phone',admin,'POST',{identifier:'000000000000',password});
  const identity=await json('/api/workspace',admin);assert.equal(identity.name,'Integration administrator');assert.equal(identity.phone,null);assert.equal(identity.mustChangePassword,false);checks++;
  const tenant=identity.tenants.find((t:{name:string})=>t.name==="D'Park City").id;
  const base=`/api/neighborhoods/${tenant}`;
- for (const [identifier, submitted] of [["super-admin-dpark","Wrong-password-example"],["081200000008",password]]) {
+ for (const [identifier, submitted] of [["000000000000","Wrong-password-example"],["super-admin-dpark",password],["081200000008",password]]) {
   const error = await json('/api/login/phone',new Map(),'POST',{identifier,password:submitted},401);
   assert.equal(error.error, "ID, nomor telepon, atau kata sandi tidak sesuai.");
  }

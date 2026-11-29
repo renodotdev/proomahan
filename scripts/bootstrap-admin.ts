@@ -3,6 +3,7 @@ import { Client } from "pg";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
+import { ADMIN_LOGIN_IDENTIFIER_PATTERN } from "../lib/phone.ts";
 nextEnv.loadEnvConfig(process.cwd());
 const args=process.argv.slice(2);
 const option=(name:string)=>{const index=args.indexOf(name);return index<0?undefined:args[index+1];};
@@ -36,6 +37,8 @@ try{
  if(exists.rows.length&&!test){console.log("A permanent Super Administrator already exists. No account or password was changed.");}
  else{
   let name=option("--name")||process.env.PROOMAHAN_BOOTSTRAP_NAME;let password:string;
+  const identifier=(option("--identifier")||process.env.PROOMAHAN_BOOTSTRAP_IDENTIFIER)?.trim().toLowerCase();
+  if(!identifier||!ADMIN_LOGIN_IDENTIFIER_PATTERN.test(identifier))throw new Error("Set a valid Super Administrator sign-in ID with --identifier or PROOMAHAN_BOOTSTRAP_IDENTIFIER (1–25 letters, digits or hyphens)");
   if(test){let input="";for await(const chunk of process.stdin)input+=chunk;const data=JSON.parse(input);name=data.name;password=data.password;}
   else{
    if(!process.stdin.isTTY)throw new Error("Run interactively; never put passwords in command arguments");
@@ -68,7 +71,7 @@ try{
   await db.query("INSERT INTO app.user_profiles(user_id,display_name,must_change_password,provisioned_by) VALUES ($1,$2,false,$1)",[createdId,name]);
   await db.query("INSERT INTO app.platform_role_assignments(user_id,assigned_by,reason) VALUES ($1,$1,'Initial operator bootstrap')",[createdId]);
   await db.query("INSERT INTO app.tenant_memberships(tenant_id,user_id) VALUES ($1,$2)",[tenant.rows[0].id,createdId]);
-  await db.query("INSERT INTO app_private.admin_login_identifiers(identifier,user_id) VALUES ('super-admin-dpark',$1)",[createdId]);
+  await db.query("INSERT INTO app_private.admin_login_identifiers(identifier,user_id) VALUES ($1,$2)",[identifier,createdId]);
   await db.query("INSERT INTO app.audit_events(tenant_id,actor_user_id,action,entity_type,entity_id) VALUES ($1,$2,'administrator.bootstrap','user',$2)",[tenant.rows[0].id,createdId]);
   await db.query("COMMIT");committed=true;
   console.log("Super Administrator configured. ID/password sign-in is ready; public signup is disabled. Password was not printed or saved to a file.");

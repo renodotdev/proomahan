@@ -63,14 +63,14 @@ async function run() {
   await db.connect();
   try {
     await db.query("BEGIN");
-    const { rows: [context] } = await db.query<{ tenant: string; actor: string }>(`
-      SELECT t.id AS tenant,a.user_id AS actor FROM app.tenants t
-      JOIN app_private.admin_login_identifiers a ON a.identifier='super-admin-dpark'
-      JOIN app.user_profiles p ON p.user_id=a.user_id AND p.status='active' AND NOT p.must_change_password
-      JOIN app.platform_role_assignments r ON r.user_id=a.user_id AND r.starts_at<=now() AND r.revoked_at IS NULL
+    const { rows } = await db.query<{ tenant: string; actor: string }>(`
+      SELECT DISTINCT t.id AS tenant,p.user_id AS actor FROM app.tenants t
+      JOIN app.user_profiles p ON p.status='active' AND NOT p.must_change_password
+      JOIN app.platform_role_assignments r ON r.user_id=p.user_id AND r.starts_at<=now() AND r.revoked_at IS NULL
+      JOIN app_private.admin_login_identifiers a ON a.user_id=p.user_id
       WHERE t.slug='dpark-city' AND t.status='active'`);
-    if (!context) throw new Error("Configure an active D’Park City Super Administrator before importing.");
-    const { tenant, actor } = context;
+    if (rows.length !== 1) throw new Error("Exactly one active D’Park City Super Administrator must have a sign-in ID before importing.");
+    const { tenant, actor } = rows[0];
     await db.query("SET LOCAL ROLE proomahan_app");
     await db.query("SELECT set_config('app.tenant_id',$1,true),set_config('app.actor_id',$2,true),pg_advisory_xact_lock(hashtext($1 || ':kas'))", [tenant,actor]);
     for (const row of reviewed) {
