@@ -1,9 +1,10 @@
 "use client";
-import { useCallback,useDeferredValue,useEffect,useId,useRef,useState,type FormEvent,type ReactNode } from "react";
+import { useEffect,useId,useRef,useState,type FormEvent,type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDashboard } from "@/components/dashboard-shell";
 import { cacheKeys, cacheTimes, invalidateRecords } from "@/lib/client-cache";
+import { useDebounce } from "@/lib/use-debounce";
 import { useConfirmation } from "@/components/action-confirmation";
 import OccupancyDetails from "@/components/occupancy-details";
 import Modal from "@/components/workspace-modal";
@@ -25,7 +26,30 @@ function useRecords(resource:CoreResource, parameters:{q:string;status:string;pa
  return useQuery({queryKey:[...cacheKeys.records(userId,tenant,resource),parameters],enabled:enabled&&!!tenant,staleTime,queryFn:({signal})=>api<Listing>(`/api/neighborhoods/${tenant}/records/${resource}?`+new URLSearchParams({q:parameters.q,status:parameters.status,page:String(parameters.page),...(parameters.cluster?{cluster:parameters.cluster}:{})}),{signal})});
 }
 function useRecordChoices(resource:CoreResource,q:string,enabled=true) {
- return useRecords(resource,{q,status:"active",page:1,cluster:""},enabled,cacheTimes.choices);
+ const search=useDebounce(q.trim());
+ return useRecords(resource,{q:search,status:"active",page:1,cluster:""},enabled,cacheTimes.choices);
+}
+
+function updateFilters(changes:Record<string,string>) {
+ const url=new URL(window.location.href);
+ for (const [key,value] of Object.entries(changes)) {
+  if (value) url.searchParams.set(key,value);
+  else url.searchParams.delete(key);
+ }
+ window.history.replaceState(null,"",url);
+}
+
+function RecordSearch({search,resource}:{search:string;resource:CoreResource}) {
+ const [draft,setDraft]=useState({search,value:search});
+ if (draft.search!==search) setDraft({search,value:search});
+ const query=draft.value.trim();
+ const debouncedQuery=useDebounce(query);
+
+ useEffect(()=>{
+  if (debouncedQuery===query && debouncedQuery!==search) updateFilters({q:debouncedQuery,page:"1"});
+ },[debouncedQuery,query,search]);
+
+ return <label className="live-search"><Search size={18} aria-hidden="true"/><input aria-label="Cari data" value={draft.value} onChange={event=>setDraft({search,value:event.target.value})} placeholder={`Cari ${titles[resource].toLowerCase()}…`}/></label>;
 }
 export default function LiveWorkspace(){
  const {identity,tenant,summary,userId}=useDashboard();
@@ -61,9 +85,8 @@ function ManagementWorkspace(){
  const status=params.get("status")==="archived"?"archived":params.get("status")==="all"?"all":"active";
  const page=Math.max(1,Math.min(100000,Math.trunc(Number(params.get("page")))||1));
  const cluster=resource==="units"?params.get("cluster")||"":"";
- const [query,setQuery]=useState(search);
  const [clusterSearch,setClusterSearch]=useState("");
- const clusterQuery=useDeferredValue(clusterSearch.trim());
+ const clusterQuery=useDebounce(clusterSearch.trim());
  const [detailUnit,setDetailUnit]=useState<Row|null>(null);
  const [notice,setNotice]=useState("");const [editing,setEditing]=useState<Row|null|undefined>(undefined);const [occupancy,setOccupancy]=useState<{unit:Row;action:string}|null>(null);
  const [accountPerson,setAccountPerson]=useState<Row|null>(null);
@@ -71,13 +94,6 @@ function ManagementWorkspace(){
  const [bulkEditing,setBulkEditing]=useState(false);
  const [selected,setSelected]=useState<string[]>([]);
  const [deleting,setDeleting]=useState<Row[]|null>(null);
- const updateFilters=useCallback((changes:Record<string,string>)=>{
-  const next=new URLSearchParams(params.toString());
-  for(const [key,value] of Object.entries(changes)){if(value)next.set(key,value);else next.delete(key);}
-  router.replace(`/workspace?${next}`,{scroll:false});
- },[params,router]);
- useEffect(()=>{setQuery(search);},[search,resource,tenant]);
- useEffect(()=>{if(query.trim()===search)return;const timer=setTimeout(()=>updateFilters({q:query.trim(),page:"1"}),250);return()=>clearTimeout(timer);},[query,search,updateFilters]);
  const records=useRecords(resource,{q:search,status,page,cluster},true);
  const choices=useRecords("clusters",{q:clusterQuery,status:"all",page:1,cluster:""},resource==="units",cacheTimes.choices);
  const selectedCluster=useRecords("clusters",{q:"",status:"all",page:1,cluster},!!cluster&&resource==="units",cacheTimes.choices);
@@ -122,7 +138,7 @@ function ManagementWorkspace(){
     </>}
   </RowActionMenu>;
  }
- return <>{error&&<div className="live-alert" role="alert">{error}<button className="text-button" onClick={load}><RefreshCw size={15}/>Coba lagi</button></div>}{notice&&<div className="info-note" role="status">{notice}</div>}<section className="panel live-panel"><div className="live-section-heading"><div><h2>{titles[resource]}</h2><p>{listing.total} data lingkungan</p></div>{listing.canManage&&<div className="live-section-actions">{(resource!=="units"||!!summary?.cluster_count)&&<button className="button secondary" disabled={busy} onClick={()=>setBulkEditing(true)}><ListPlus size={16}/>Tambah sekaligus</button>}<button className="button primary" disabled={busy} onClick={()=>resource==="units"&&summary?.cluster_count===0?choose("clusters"):setEditing(null)}><Plus size={16}/>{resource==="units"&&summary?.cluster_count===0?"Tambah klaster dahulu":`Tambah ${titles[resource].toLowerCase()}`}</button></div>}</div><div className="live-filters"><label className="live-search"><Search size={18}/><input aria-label="Cari data" value={query} onChange={e=>setQuery(e.target.value)} placeholder={`Cari ${titles[resource].toLowerCase()}…`}/></label><label className="field"><span>Status</span><select value={status} onChange={e=>updateFilters({status:e.target.value,page:"1"})}><option value="active">Aktif</option><option value="archived">Diarsipkan</option><option value="all">Semua status</option></select></label>{resource==="units"&&<div className="workspace-cluster-filter"><label className="field">
+ return <>{error&&<div className="live-alert" role="alert">{error}<button className="text-button" onClick={load}><RefreshCw size={15}/>Coba lagi</button></div>}{notice&&<div className="info-note" role="status">{notice}</div>}<section className="panel live-panel"><div className="live-section-heading"><div><h2>{titles[resource]}</h2><p>{listing.total} data lingkungan</p></div>{listing.canManage&&<div className="live-section-actions">{(resource!=="units"||!!summary?.cluster_count)&&<button className="button secondary" disabled={busy} onClick={()=>setBulkEditing(true)}><ListPlus size={16}/>Tambah sekaligus</button>}<button className="button primary" disabled={busy} onClick={()=>resource==="units"&&summary?.cluster_count===0?choose("clusters"):setEditing(null)}><Plus size={16}/>{resource==="units"&&summary?.cluster_count===0?"Tambah klaster dahulu":`Tambah ${titles[resource].toLowerCase()}`}</button></div>}</div><div className="live-filters"><RecordSearch key={resource} search={search} resource={resource}/><label className="field"><span>Status</span><select value={status} onChange={e=>updateFilters({status:e.target.value,page:"1"})}><option value="active">Aktif</option><option value="archived">Diarsipkan</option><option value="all">Semua status</option></select></label>{resource==="units"&&<div className="workspace-cluster-filter"><label className="field">
   <span className="workspace-icon-label"><Search size={15} aria-hidden="true"/>Cari klaster</span>
   <input value={clusterSearch} onChange={event=>setClusterSearch(event.target.value)} placeholder="Nama atau kode klaster" maxLength={100}/>
  </label><label className="field"><span>Klaster</span>

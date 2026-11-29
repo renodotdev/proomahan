@@ -1,5 +1,6 @@
 "use client";
-import { useDeferredValue, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { useDebounce } from "@/lib/use-debounce";
 import { Archive, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleAlert,
   CircleHelp, Clock3, Droplets, House, ReceiptText, RefreshCw, Search, WalletCards, XCircle } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -170,11 +171,12 @@ function InvoiceEditor({ invoice, url, schedules, close, onSaved }: { invoice?: 
   const [search, setSearch] = useState("");
   const [readingError, setReadingError] = useState("");
   const [recipientKey, setRecipientKey] = useState("");
-  const deferredSearch = useDeferredValue(search.trim());
+  const settledSearch = useDebounce(search.trim());
+  const searchPending = search.trim() !== settledSearch;
   const recipients = useQuery({
-    queryKey: [...cacheKeys.tenant(userId, tenant), "invoice-recipients", period, deferredSearch],
+    queryKey: [...cacheKeys.tenant(userId, tenant), "invoice-recipients", period, settledSearch],
     enabled: !invoice && !!period,
-    queryFn: ({ signal }) => api<{ recipients: Recipient[] }>(url + "?" + new URLSearchParams({ recipientPeriod: period, q: deferredSearch }), { signal }),
+    queryFn: ({ signal }) => api<{ recipients: Recipient[] }>(url + "?" + new URLSearchParams({ recipientPeriod: period, q: settledSearch }), { signal }),
   });
   const mutation = useMutation({
     mutationFn: (body: object) => api<{ id: string | null }>(url, { method: "POST", body: JSON.stringify(body) }),
@@ -232,13 +234,13 @@ function InvoiceEditor({ invoice, url, schedules, close, onSaved }: { invoice?: 
               <input value={search} disabled={!period} placeholder="Nomor unit, klaster, atau nama" onChange={event => { setSearch(event.target.value); setRecipientKey(""); }} maxLength={100} />
             </label>
             <label className="field"><span>Unit</span>
-              <select key={`${period}:${deferredSearch}`} name="recipient" required value={recipientKey} onChange={event => setRecipientKey(event.target.value)} disabled={!choices.length || search.trim() !== deferredSearch}>
+              <select key={`${period}:${settledSearch}`} name="recipient" required value={recipientKey} onChange={event => setRecipientKey(event.target.value)} disabled={!choices.length || searchPending}>
                 <option value="">{choices.length ? "Pilih unit" : "Belum ada pilihan"}</option>
                 {choices.map(person => <option key={`${person.unit_id}:${person.person_id}`} value={`${person.unit_id}:${person.person_id}`}>{person.unit_label} · {person.name}</option>)}
               </select>
               {choices.filter(choice => recipientKey === `${choice.unit_id}:${choice.person_id}`).map(choice => <small key={choice.unit_id}>{choice.occupants ? `${choice.occupants} penghuni tercatat akan menerima akses tagihan di portal.` : "Unit ini tidak memiliki penghuni aktif. Tagihan akan dicatat atas nama pemilik yang ditampilkan."}</small>)}
               {pastPeriod && <small>Periode lampau menggunakan data penghuni aktif saat ini. Periksa penerima sebelum menerbitkan.</small>}
-              <small role="status">{!period ? "Pilih bulan tagihan dahulu." : recipients.isError ? "Pencarian belum berhasil." : recipients.isFetching || search.trim() !== deferredSearch ? "Mencari penanggung…" : !choices.length ? "Tidak ada hasil. Coba kata pencarian lain." : `${choices.length} pilihan ditemukan.`}</small>
+              <small role="status">{!period ? "Pilih bulan tagihan dahulu." : recipients.isError ? "Pencarian belum berhasil." : recipients.isFetching || searchPending ? "Mencari penanggung…" : !choices.length ? "Tidak ada hasil. Coba kata pencarian lain." : `${choices.length} pilihan ditemukan.`}</small>
             </label>
             {recipients.error && <p className="live-alert" role="alert">{recipients.error.message} <button type="button" className="text-button" onClick={() => recipients.refetch()}><RefreshCw size={15} aria-hidden="true" />Coba lagi</button></p>}
           </fieldset>
@@ -263,7 +265,7 @@ function InvoiceEditor({ invoice, url, schedules, close, onSaved }: { invoice?: 
       </div>
       <div className="form-footer">
         <button className="button secondary" type="button" onClick={close} disabled={mutation.isPending}>Batal</button>
-        <button className={`button primary${invoice ? " live-danger" : ""}`} disabled={mutation.isPending || (!invoice && (!recipientKey || search.trim() !== deferredSearch))}>{invoice ? <XCircle size={17} aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}{mutation.isPending ? "Menyimpan…" : invoice ? "Batalkan tagihan" : "Tinjau tagihan"}</button>
+        <button className={`button primary${invoice ? " live-danger" : ""}`} disabled={mutation.isPending || (!invoice && (!recipientKey || searchPending))}>{invoice ? <XCircle size={17} aria-hidden="true" /> : <Check size={17} aria-hidden="true" />}{mutation.isPending ? "Menyimpan…" : invoice ? "Batalkan tagihan" : "Tinjau tagihan"}</button>
       </div>
     </form>
   </WorkspaceModal>;
