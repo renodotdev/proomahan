@@ -279,10 +279,10 @@ input::placeholder,textarea::placeholder{color:#64766b;opacity:1}.footer-note{co
 .print-sheet{display:none}@media print{@page{margin:12mm}html,body{background:#fff!important}body>*:not(.print-sheet){display:none!important}.print-sheet{display:block!important;color:#000;font:12pt/1.6 ui-monospace,Menlo,monospace}.print-sheet pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit}.print-sheet small{display:block;margin-top:14pt;font-size:9pt;color:#555}}
 .workspace-receipt{max-height:50vh;overflow:auto}
 .live-modal>.form-footer,.live-modal>form>.form-footer{position:sticky;bottom:0;z-index:1}
-.workspace-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
-.workspace-account-actions .button{flex:1 1 auto;justify-content:center}
+.workspace-account-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
+.workspace-account-actions .button.compact{padding:8px 6px;gap:6px;min-width:0;justify-content:center}
 .workspace-account-actions .button.active{background:#dff1ea;color:#165a47;border-color:#80b3a3}
-@media(min-width:761px){.workspace-sidebar .nav-item{min-height:38px;padding-block:8px}.workspace-sidebar .workspace-nav-label{margin:16px 13px 6px}.workspace-sidebar .workspace-nav-heading{margin:20px 12px 12px}.workspace-sidebar nav{padding-bottom:12px}}
+@media(min-width:761px){.workspace-sidebar{padding:22px 20px 16px}.workspace-sidebar .nav-item{min-height:34px;padding-block:6px}.workspace-sidebar .workspace-nav-label{margin:12px 13px 4px}.workspace-sidebar .workspace-nav-heading{margin:14px 12px 10px}.workspace-sidebar nav{padding-bottom:12px}}
 /* One look for every form control, button size and table across the dashboard. */
 :is(.live-shell,.modal) :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea){min-height:44px;border-radius:7px;font-size:14px}
 :is(.live-shell,.modal) .live-search input{min-height:0;border-radius:0}
