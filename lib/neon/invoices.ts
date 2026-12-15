@@ -43,9 +43,10 @@ export async function listInvoices(actor: string, tenant: string, params: URLSea
   const unpaid = params.get("unpaid");
   if (unpaid !== null) {
     if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(unpaid)) throw new DatabaseAccessError("Bulan tidak valid.", 400);
-    // Unit codes and amounts only, no names: this list is meant to be shared with residents.
+    // Payer is the name each bill is addressed to; the list is shared with residents, so nothing beyond name and amount.
     return withActorTenant(actor, tenant, async db => ({ units: (await db.query(`
-      SELECT coalesce(u.code,i.unit_label_snapshot) AS unit,sum(i.total_amount-b.paid_amount)::text AS remaining
+      SELECT coalesce(u.code,i.unit_label_snapshot) AS unit,string_agg(DISTINCT i.bill_to_name_snapshot,', ') AS payer,
+        sum(i.total_amount-b.paid_amount)::text AS remaining
       FROM app.invoices i JOIN app.invoice_balances b ON (b.tenant_id,b.invoice_id)=(i.tenant_id,i.id)
       JOIN app.units u ON (u.tenant_id,u.id)=(i.tenant_id,i.unit_id)
       WHERE i.tenant_id=$1 AND i.status='issued' AND i.period=$2::date AND b.paid_amount<i.total_amount
