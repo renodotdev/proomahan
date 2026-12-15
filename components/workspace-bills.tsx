@@ -9,6 +9,7 @@ import { useDashboard } from "@/components/dashboard-shell";
 import { InvoicePayment } from "@/components/workspace-payments";
 import BillingGrid from "@/components/billing-grid";
 import WorkspaceModal from "@/components/workspace-modal";
+import { unpaidText } from "@/lib/share-text";
 import PrintButton from "@/components/print-button";
 import { billingFrequencies, meterCharge, meterInput, occursInPeriod, type BillSchedule } from "@/lib/neon/invoice-input";
 import { cacheKeys } from "@/lib/client-cache";
@@ -401,9 +402,7 @@ function UnpaidList({ url, close }: { url: string; close: () => void }) {
   const list = useQuery({ queryKey: [url, "unpaid", month], enabled: !!month,
     queryFn: ({ signal }) => api<{ units: { unit: string; payer: string | null; remaining: string }[] }>(`${url}?unpaid=${month}`, { signal }) });
   const units = list.data?.units ?? [];
-  const text = [`Iuran ${periodFormat.format(new Date(`${month}-01`))} ${identity.tenants.find(item => item.id === tenant)?.name ?? ""} yang belum lunas:`.replace(/ +/g, " "),
-    ...units.map(row => `• ${row.unit}${row.payer ? ` · ${row.payer}` : ""}: ${rupiah.format(BigInt(row.remaining))}`),
-    units.length ? `${units.length} unit. Mohon segera dilunasi, terima kasih.` : "Semua unit sudah lunas. Terima kasih."].join("\n");
+  const text = unpaidText(identity.tenants.find(item => item.id === tenant)?.name ?? "", month, units);
   return <WorkspaceModal title="Daftar belum lunas" icon={MessageCircle} busy={false} close={close}>
     <div className="form-body live-form workspace-guided-form">
       <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Daftar ini berisi kode unit, nama penanggung tagihan, dan sisa tagihan. Pastikan grup tujuan hanya berisi warga sebelum membagikannya.</span></p>

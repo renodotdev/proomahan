@@ -6,6 +6,7 @@ import { BookOpen, CalendarDays, Check, CircleAlert, ChevronLeft, ChevronRight, 
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
 import WorkspaceModal from "@/components/workspace-modal";
+import { receiptText } from "@/lib/share-text";
 import PrintButton from "@/components/print-button";
 import { cacheKeys } from "@/lib/client-cache";
 import type { SettlementResult } from "@/lib/neon/unit-payments";
@@ -21,7 +22,6 @@ const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long", year: "nume
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
 const shift = (month: string, by: number) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
 const label = (month: string) => monthLabel.format(new Date(`${month}-01`));
-const longDate = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 export default function WorkspaceCash() {
   const { tenant, userId, api } = useDashboard();
@@ -184,14 +184,8 @@ function PaymentForm({ url, close, done }: { url: string; close: () => void; don
   if (record.data && plan && request) {
     const unit = options.data?.units.find(item => item.id === request.unitId);
     const account = options.data?.accounts.find(item => item.id === request.accountId);
-    const text = [`Kwitansi iuran ${identity.tenants.find(item => item.id === tenant)?.name ?? ""}`.trim(),
-      `Unit: ${unit ? `${unit.code ? `${unit.code} · ` : ""}${unit.label}` : "-"}`,
-      `Dibayar oleh: ${record.data.payments.map(payment => payment.payer).join(", ") || "-"}`,
-      `Tanggal bayar: ${longDate.format(new Date(`${String(request.paidAt)}T00:00:00Z`))}`,
-      `Cara bayar: ${request.method === "bank_transfer" ? "Transfer bank" : "Tunai"}${account ? ` ke ${account.name}` : ""}`,
-      "",
-      ...plan.lines.map(line => `${label(line.period)} · ${line.fee}: ${rupiah.format(BigInt(line.amount))}`),
-      `Total: ${rupiah.format(BigInt(record.data.total))}`, "", "Diterima oleh pengurus. Terima kasih."].join("\n");
+    const text = receiptText({ neighborhood: identity.tenants.find(item => item.id === tenant)?.name ?? "", unit, payers: record.data.payments.map(payment => payment.payer),
+      paidAt: String(request.paidAt), method: String(request.method), account: account?.name, lines: plan.lines, total: record.data.total });
     const finish = () => done(record.data!.total);
     return <WorkspaceModal title="Pembayaran dicatat" icon={Check} busy={false} close={finish}>
       <div className="form-body live-form workspace-guided-form">
@@ -211,7 +205,7 @@ function PaymentForm({ url, close, done }: { url: string; close: () => void; don
     <form onSubmit={review} onChange={() => preview.reset()}>
       <div className="form-body live-form workspace-guided-form">
         <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Pakai ini saat warga membayar iuran langsung ke pengurus. Pilih unit, centang iuran yang dibayar, lalu pilih bulan pertama dan terakhir yang dibayar. Tekan <strong>Pratinjau</strong> untuk melihat rinciannya sebelum dicatat.</span></p>
-        <label className="field"><span>Cari unit atau nama warga</span><input type="search" value={search} placeholder="Contoh: A08 atau Budi" onChange={event => setSearch(event.target.value)} /></label>
+        <label className="field"><span>Cari unit atau nama warga</span><input type="text" enterKeyHint="search" autoComplete="off" value={search} placeholder="Contoh: A08 atau Budi" onChange={event => setSearch(event.target.value)} /></label>
         <label className="field"><span>Unit</span><select name="unitId" required key={search} defaultValue={found.length === 1 ? found[0].id : ""}>
           <option value="" disabled>{found.length ? `Pilih unit (${found.length} cocok)` : "Tidak ada yang cocok"}</option>
           {found.map(unit => <option key={unit.id} value={unit.id}>{unit.code ? `${unit.code} · ` : ""}{unit.label}{unit.names ? ` — ${unit.names}` : ""}</option>)}
