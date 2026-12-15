@@ -38,6 +38,7 @@ Before running `--apply`, fill in the confirmed relationship and start date. Acc
 
 | Document | Use it to decide |
 | --- | --- |
+| [Spreadsheet alignment plan](docs/19-spreadsheet-alignment-plan.md) | Workbook-to-app mapping, billing and fund decisions, public cash report, build phases |
 | [Assessment, bulk issuance, and invoice exports](docs/10-assessments-bulk-invoices.md) | Two confirmation paths, item checklist, three creation scopes, Super Administrator access, individual PDFs, cash popup |
 | [Billing, cash, media, and communications](docs/09-billing-cash-media-update.md) | Direct admin receipts, metered water, cash ledger, PDF exports, news images, WhatsApp templates |
 | [UI/UX review](docs/08-ui-ux-review.md) | Component colors, contrast, responsive role management, and remaining usability checks |
