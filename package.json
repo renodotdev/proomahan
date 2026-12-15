@@ -13,6 +13,7 @@
     "db:verify": "node --conditions=react-server --experimental-strip-types scripts/verify-schema.ts",
     "db:status": "node --conditions=react-server --experimental-strip-types scripts/database-status.ts",
     "setup:admin": "node --experimental-strip-types scripts/bootstrap-admin.ts",
+    "compare:workbook": "node --experimental-strip-types scripts/compare-workbook.ts",
     "import:cash-book": "node --conditions=react-server --experimental-strip-types scripts/import-cash-book.ts",
     "import:workbook": "node --experimental-strip-types scripts/import-workbook.ts"
   },

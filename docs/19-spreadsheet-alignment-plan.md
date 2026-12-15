@@ -61,6 +61,8 @@ Phase C is implemented by `db/migrations/0014_fund_cash_book.sql`:
 ### D. Verification
 10. Comparison script against the workbook for Nov–Dec 2026: total Rp 1.341.385; Sampah Rp 1.000.000; Kas + IPL = Rp 341.385; per-unit ticks match the grid; public totals match.
 
+Phase D is implemented by `npm run compare:workbook -- <tagihan-iuran.tsv> [<buku-kas.tsv>]`. It is read-only and prints unit codes, months and amounts only. On 15 Dec 2026 production matched the workbook: income Rp 2.710.000, Sampah Rp 1.000.000, Kas + IPL Rp 1.710.000, dated expenses Rp 1.368.615, net Rp 1.341.385. 89 of 91 units agreed on every tick. GRA-A08 and GRA-B04 have Sampah ticked for Nov–Dec, but the app treats them as empty: their payments are Sampah income, not bill payments.
+
 ## Public cash report
 
 No login. Neighborhood chosen by `PROOMAHAN_PUBLIC_TENANT_SLUG`, like the landing page.
