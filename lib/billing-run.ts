@@ -43,3 +43,15 @@ export const planSummary = (plan: RunPlan) => ({
     .map(lines => ({ name: lines![0].name, count: lines!.length, total: String(lines!.reduce((sum, line) => sum + BigInt(line.amount), 0n)) })),
   skipped: plan.skipped,
 });
+
+// Month starts from one YYYY-MM to another, inclusive, at most 24.
+export function months(from: string, through: string) {
+  const list: string[] = [];
+  let [year, month] = from.split("-").map(Number);
+  for (let current = from; current <= through; current = `${year}-${String(month).padStart(2, "0")}`) {
+    if (list.length === 24) throw new RangeError("Rentang paling lama 24 bulan.");
+    list.push(`${current}-01`);
+    [year, month] = month === 12 ? [year + 1, 1] : [year, month + 1];
+  }
+  return list;
+}

@@ -91,7 +91,7 @@ function DashboardContent({ userId, client, children }: { userId: string; client
   else if (identity?.mustChangePassword || view === "password") active = "password";
   else if (view === "units" || view === "people" || view === "bulletin" || (canManage && view === "clusters") ||
     (staff && (view === "summary" || view === "rentals")) || (superAdmin && view === "public-page") ||
-    (canBill && view === "payments")) active = view;
+    (canBill && (view === "payments" || view === "cash"))) active = view;
   const error = account.error || summary.error;
   return <div className="live-shell">
     <WorkspaceNavigation active={active} staff={staff} superAdmin={superAdmin} canBill={canBill} unreadBills={currentSummary?.unread_bills ?? 0} canManage={canManage} name={identity?.name || ""} disabled={!identity || identity.mustChangePassword || leaving} onChoose={resource => router.push(`/workspace?view=${resource}`)} onPassword={() => router.push("/workspace?view=password")} onSignOut={signOut} />

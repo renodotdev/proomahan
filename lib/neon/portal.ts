@@ -141,3 +141,21 @@ export async function savePublicPage(actor: string, tenant: string, data: Record
     return { success: true };
   }, ["super_admin"]);
 }
+
+export type PublicCashMonth = {
+  period: string;
+  funds: { fund: string; opening: string; income: string; expense: string; closing: string }[];
+  categories: { direction: "income" | "expense"; category: string; total: string }[];
+  expenses: { date: string; fund: string; category: string; amount: string; description: string | null }[];
+};
+
+// Public, no login: only what app.public_cash_report returns (published months, totals, public expense fields).
+export async function publicCashReport(): Promise<PublicCashMonth[] | null> {
+  const slug = process.env.PROOMAHAN_PUBLIC_TENANT_SLUG?.trim() || "dpark-city";
+  try {
+    const { rows } = await getDatabase().query<{ report: PublicCashMonth[] }>("SELECT app.public_cash_report($1) AS report", [slug]);
+    return rows[0].report;
+  } catch {
+    return null;
+  }
+}

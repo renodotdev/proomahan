@@ -51,6 +51,13 @@ Steps 4–5 are implemented: **Terbitkan bulan** (`issue-month` on the invoices 
 8. Cash book: expenses against a fund, balance per fund, monthly summary; import `Buku Kas` with the Kas/IPL/Sampah split; entries under review stay out of the balance.
 9. Public cash report at `/laporan-kas` (see below).
 
+Phase C is implemented by `db/migrations/0014_fund_cash_book.sql`:
+- **Catat pembayaran iuran** (Buku Kas screen) takes a unit, fees and a month range, issues that unit's missing bills (also future months, for advance payments) and pays every open line in full, one payment per payer. Money reaches each fund through the paid line's fee.
+- **Buku Kas** shows balances per fund for a month, manual income and expenses with an internal and an optional public description, and entries under review, which stay out of balances and block publication.
+- **Publikasikan** freezes a finished month, in order. A database trigger rejects later changes dated in a published month.
+- `/laporan-kas` reads only `app.public_cash_report(slug)`.
+- `npm run import:cash-book -- <buku-kas.tsv> "<cash account>" [--apply]` imports Buku Kas. Receipts for months before Nov 2026, and for months a unit is not billed, become income by fund. Expenses go to Kas, and their workbook description becomes the public description. Rows not marked "Tercatat", and undated rows, stay under review. Re-running changes nothing.
+
 ### D. Verification
 10. Comparison script against the workbook for Nov–Dec 2026: total Rp 1.341.385; Sampah Rp 1.000.000; Kas + IPL = Rp 341.385; per-unit ticks match the grid; public totals match.
 

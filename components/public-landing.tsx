@@ -14,7 +14,7 @@ export default function PublicLanding({ signedIn, content }: { signedIn: boolean
   return <div className="public-page">
     <header className="public-header">
       <Link href="/" aria-label="Halaman utama D’Park City"><Logo /></Link>
-      <nav aria-label="Navigasi publik"><a href="#tentang"><MapPin size={15} aria-hidden="true" />Lingkungan kita</a><a href="#layanan"><UsersRound size={15} aria-hidden="true" />Layanan warga</a></nav>
+      <nav aria-label="Navigasi publik"><a href="#tentang"><MapPin size={15} aria-hidden="true" />Lingkungan kita</a><a href="#layanan"><UsersRound size={15} aria-hidden="true" />Layanan warga</a><Link href="/laporan-kas"><FileText size={15} aria-hidden="true" />Laporan kas</Link></nav>
       <Link href={portalHref} className="button primary">{signedIn ? "Dashboard" : "Masuk"} <ArrowRight size={16} /></Link>
     </header>
     <main id="main-content">

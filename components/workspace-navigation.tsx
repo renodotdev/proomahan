@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
 import Link from "next/link";
-import { Building2, FileText, Globe, House, KeyRound, LogOut, Menu, ReceiptText, UsersRound, X, LayoutDashboard, Megaphone, ClipboardCheck } from "lucide-react";
+import { BookOpen, Building2, FileText, Globe, House, KeyRound, LogOut, Menu, ReceiptText, UsersRound, X, LayoutDashboard, Megaphone, ClipboardCheck } from "lucide-react";
 import type { CoreResource } from "@/lib/neon/core-input";
 
-export type WorkspaceView = CoreResource | "password" | "documents" | "bills" | "rentals" | "summary" | "bulletin" | "public-page" | "payments";
+export type WorkspaceView = CoreResource | "password" | "documents" | "bills" | "rentals" | "summary" | "bulletin" | "public-page" | "payments" | "cash";
 
 type Props = {
   active: WorkspaceView;
@@ -40,7 +40,7 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
       { view: "rentals", label: "Unit Sewa dan Kosong", icon: House },
     ] : []),
     { view: "bulletin", label: "Papan Pengumuman", icon: Megaphone },
-    ...(canBill ? [{ view: "payments", label: "Verifikasi Pembayaran", icon: ClipboardCheck }] : []),
+    ...(canBill ? [{ view: "payments", label: "Verifikasi Pembayaran", icon: ClipboardCheck }, { view: "cash", label: "Buku Kas", icon: BookOpen }] : []),
     ...(superAdmin ? [{ view: "public-page", label: "Pengaturan Halaman Publik", icon: Globe }] : []),
   ];
   const content = <>

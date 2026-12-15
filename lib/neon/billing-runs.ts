@@ -1,6 +1,6 @@
 import "server-only";
 import type { PoolClient } from "pg";
-import { planMonth, planSummary, type RunSchedule, type RunUnit } from "../billing-run.ts";
+import { planMonth, planSummary, type RunPlan, type RunSchedule, type RunUnit } from "../billing-run.ts";
 import { realDate } from "./core-input.ts";
 import { billingStaff } from "./bill-schedules.ts";
 import { DatabaseAccessError, validUuid, withActorTenant } from "./tenant-context.ts";
@@ -17,7 +17,7 @@ function runInput(body: Record<string, unknown>) {
   return { period: `${body.period}-01`, issueDate, dueDate, apply: body.apply === true, key: key as string };
 }
 
-async function loadPlan(db: PoolClient, tenant: string, period: string) {
+export async function loadPlan(db: PoolClient, tenant: string, period: string, unitId?: string) {
   const current = (alias: string) => `${alias}.start_date<=CURRENT_DATE AND (${alias}.end_date IS NULL OR ${alias}.end_date>CURRENT_DATE)`;
   // Payer: the primary current occupant, else any occupant, else the primary owner, else any owner.
   const { rows: units } = await db.query<RunUnit>(`
@@ -53,7 +53,7 @@ async function loadPlan(db: PoolClient, tenant: string, period: string) {
   // The one-unscheduled-bill-per-month rule would reject a second unscheduled dues bill for the same payer.
   const manual = await keys(`SELECT unit_id||':'||bill_to_person_id AS key FROM app.invoices
     WHERE tenant_id=$1 AND period=$2 AND status<>'void' AND kind='dues' AND fee_schedule_id IS NULL`);
-  return planMonth(period, units, schedules, billed, exempt, manual);
+  return planMonth(period, unitId ? units.filter(unit => unit.unitId === unitId) : units, schedules, billed, exempt, manual);
 }
 
 export async function issueMonth(actor: string, tenant: string, body: Record<string, unknown>) {
@@ -72,35 +72,41 @@ export async function issueMonth(actor: string, tenant: string, body: Record<str
     if (!apply) return { ...summary, key: crypto.randomUUID() };
     if (!plan.bills.length) throw new DatabaseAccessError("Tidak ada tagihan yang perlu diterbitkan untuk bulan ini.", 409);
 
-    const { rows: [run] } = await db.query<{ id: string }>(`INSERT INTO app.billing_runs(tenant_id,period,kind,scope,idempotency_key,created_by)
-      VALUES ($1,$2,'dues','all_eligible',$3,$4) RETURNING id`, [tenant, period, key, actor]);
-    for (const { unit, lines, total } of plan.bills) {
-      const { rows: [invoice] } = await db.query<{ id: string }>(`
-        INSERT INTO app.invoices(tenant_id,unit_id,bill_to_person_id,billing_run_id,invoice_number,kind,period,issue_date,due_date,
-          bill_to_name_snapshot,unit_label_snapshot,total_amount)
-        VALUES ($1,$2,$3,$4,'INV-'||gen_random_uuid(),'dues',$5,$6,$7,$8,$9,$10) RETURNING id`,
-      [tenant, unit.unitId, unit.payerId, run.id, period, issueDate, dueDate, unit.payerName, unit.label, String(total)]);
-      for (const line of lines) {
-        await db.query(`INSERT INTO app.invoice_items(tenant_id,invoice_id,fee_item_id,fee_schedule_id,name_snapshot,category_snapshot,quantity,unit_rate,charge_key)
-          VALUES ($1,$2,$3,$4,$5,'Iuran bulanan',1,$6,$7)`,
-        [tenant, invoice.id, line.feeItemId, line.id, line.name, line.amount, `month:${period}:${unit.unitId}:${line.feeItemId}`]);
-      }
-      await db.query("INSERT INTO app.billing_run_units(tenant_id,billing_run_id,unit_id) VALUES ($1,$2,$3)", [tenant, run.id, unit.unitId]);
-      await db.query("UPDATE app.invoices SET status='issued',issued_at=now() WHERE tenant_id=$1 AND id=$2", [tenant, invoice.id]);
-      await db.query(`
-        INSERT INTO app.invoice_participants (tenant_id,invoice_id,person_id,permission,granted_by,notification_created_at)
-        SELECT DISTINCT $1::uuid,$2::uuid,m.person_id,'submit_payment',$3::uuid,now()
-        FROM app.unit_occupancies o
-        JOIN app.occupancy_members m ON (m.tenant_id,m.occupancy_id)=(o.tenant_id,o.id)
-        JOIN app.people p ON (p.tenant_id,p.id)=(m.tenant_id,m.person_id)
-        WHERE o.tenant_id=$1 AND o.unit_id=$4 AND p.archived_at IS NULL
-          AND o.start_date<=CURRENT_DATE AND (o.end_date IS NULL OR o.end_date>CURRENT_DATE)
-          AND m.start_date<=CURRENT_DATE AND (m.end_date IS NULL OR m.end_date>CURRENT_DATE)
-        ON CONFLICT DO NOTHING`, [tenant, invoice.id, actor, unit.unitId]);
-    }
+    const run = await writeBills(db, tenant, actor, period, issueDate, dueDate, key, "all_eligible", plan.bills);
     await db.query(`INSERT INTO app.audit_events(tenant_id,actor_user_id,action,entity_type,entity_id,summary)
       VALUES ($1,$2,'billing_run.issued','billing_run',$3,jsonb_build_object('period',$4::text,'bills',$5::int,'total',$6::text))`,
     [tenant, actor, run.id, period, summary.bills, summary.total]);
     return summary;
   }, billingStaff);
+}
+
+export async function writeBills(db: PoolClient, tenant: string, actor: string, period: string, issueDate: string, dueDate: string,
+  key: string, scope: "all_eligible" | "individual", bills: RunPlan["bills"]) {
+  const { rows: [run] } = await db.query<{ id: string }>(`INSERT INTO app.billing_runs(tenant_id,period,kind,scope,idempotency_key,created_by)
+    VALUES ($1,$2,'dues',$5,$3,$4) RETURNING id`, [tenant, period, key, actor, scope]);
+  for (const { unit, lines, total } of bills) {
+    const { rows: [invoice] } = await db.query<{ id: string }>(`
+      INSERT INTO app.invoices(tenant_id,unit_id,bill_to_person_id,billing_run_id,invoice_number,kind,period,issue_date,due_date,
+        bill_to_name_snapshot,unit_label_snapshot,total_amount)
+      VALUES ($1,$2,$3,$4,'INV-'||gen_random_uuid(),'dues',$5,$6,$7,$8,$9,$10) RETURNING id`,
+    [tenant, unit.unitId, unit.payerId, run.id, period, issueDate, dueDate, unit.payerName, unit.label, String(total)]);
+    for (const line of lines) {
+      await db.query(`INSERT INTO app.invoice_items(tenant_id,invoice_id,fee_item_id,fee_schedule_id,name_snapshot,category_snapshot,quantity,unit_rate,charge_key)
+        VALUES ($1,$2,$3,$4,$5,'Iuran bulanan',1,$6,$7)`,
+      [tenant, invoice.id, line.feeItemId, line.id, line.name, line.amount, `month:${period}:${unit.unitId}:${line.feeItemId}`]);
+    }
+    await db.query("INSERT INTO app.billing_run_units(tenant_id,billing_run_id,unit_id) VALUES ($1,$2,$3)", [tenant, run.id, unit.unitId]);
+    await db.query("UPDATE app.invoices SET status='issued',issued_at=now() WHERE tenant_id=$1 AND id=$2", [tenant, invoice.id]);
+    await db.query(`
+      INSERT INTO app.invoice_participants (tenant_id,invoice_id,person_id,permission,granted_by,notification_created_at)
+      SELECT DISTINCT $1::uuid,$2::uuid,m.person_id,'submit_payment',$3::uuid,now()
+      FROM app.unit_occupancies o
+      JOIN app.occupancy_members m ON (m.tenant_id,m.occupancy_id)=(o.tenant_id,o.id)
+      JOIN app.people p ON (p.tenant_id,p.id)=(m.tenant_id,m.person_id)
+      WHERE o.tenant_id=$1 AND o.unit_id=$4 AND p.archived_at IS NULL
+        AND o.start_date<=CURRENT_DATE AND (o.end_date IS NULL OR o.end_date>CURRENT_DATE)
+        AND m.start_date<=CURRENT_DATE AND (m.end_date IS NULL OR m.end_date>CURRENT_DATE)
+      ON CONFLICT DO NOTHING`, [tenant, invoice.id, actor, unit.unitId]);
+  }
+  return run;
 }

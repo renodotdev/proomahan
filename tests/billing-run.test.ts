@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planMonth, planSummary, type RunSchedule, type RunUnit } from "../lib/billing-run.ts";
+import { months, planMonth, planSummary, type RunSchedule, type RunUnit } from "../lib/billing-run.ts";
 
 const schedule = (feeItemId: string, amount: string, vacancyRule: "skip" | "charge_owner", extra: Partial<RunSchedule> = {}): RunSchedule => ({
   id: `s-${feeItemId}`, feeItemId, name: feeItemId, amount, recurrence: "monthly", start_date: "2026-11-01", end_date: null,
@@ -36,4 +36,11 @@ test("respects schedule dates and cluster or unit scope", () => {
   ];
   const plan = planMonth("2026-12-01", [unit("A"), unit("B", { clusterId: "c2" })], scoped, none, none, none);
   assert.deepEqual(plan.bills.map(bill => [bill.unit.unitId, bill.lines.map(line => line.name)]), [["B", ["Cluster", "Unit"]]]);
+});
+
+test("month ranges cross the year and stop at 24", () => {
+  assert.deepEqual(months("2026-11", "2027-02"), ["2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01"]);
+  assert.deepEqual(months("2026-11", "2026-11"), ["2026-11-01"]);
+  assert.equal(months("2026-01", "2027-12").length, 24);
+  assert.throws(() => months("2026-01", "2028-01"), /24 bulan/);
 });

@@ -11,6 +11,7 @@ import Modal from "@/components/workspace-modal";
 import ResidentAdminEditor from "@/components/resident-admin-editor";
 import { BulletinWorkspace, PublicPageWorkspace, RentalWorkspace, WorkspaceSummary } from "@/components/workspace-portal";
 import { StaffPayments } from "@/components/workspace-payments";
+import WorkspaceCash from "@/components/workspace-cash";
 import ResidentWorkspace from "@/components/resident-workspace";
 import DeleteConfirmation from "@/components/delete-confirmation";
 import { Building2,Plus,ListPlus,Trash2,Search,Pencil,ChevronLeft,ChevronRight,LogOut,LogIn,KeyRound,ShieldCheck,RefreshCw,MoveHorizontal,Ellipsis,House,UsersRound } from "lucide-react";
@@ -70,6 +71,7 @@ export default function LiveWorkspace(){
  }
  if(view==="public-page" && roles.includes("super_admin")) return <PublicPageWorkspace key={tenant} />;
  if(view==="payments" && (roles.includes("super_admin") || roles.includes("billing_admin"))) return <StaffPayments key={tenant} />;
+ if(view==="cash" && (roles.includes("super_admin") || roles.includes("billing_admin"))) return <WorkspaceCash key={tenant} />;
  if(!summary.roles.some(role=>role==="super_admin"||role==="neighborhood_admin"))return <ResidentWorkspace showProfile={view==="people"}/>;
  return <ManagementWorkspace key={tenant}/>;
 }
