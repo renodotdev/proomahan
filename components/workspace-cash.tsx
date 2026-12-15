@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Printer, Search } from "lucide-react";
+import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Printer, Search } from "lucide-react";
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
 import WorkspaceModal from "@/components/workspace-modal";
@@ -28,6 +28,7 @@ export default function WorkspaceCash() {
   const [month, setMonth] = useState(today.slice(0, 7));
   const [modal, setModal] = useState<"entry" | "payment">();
   const [notice, setNotice] = useState("");
+  const [redating, setRedating] = useState<Entry>();
   const url = `/api/neighborhoods/${tenant}/cash`;
   const key = [...cacheKeys.tenant(userId, tenant), "cash-book", month];
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => api<Book>(`${url}?month=${month}`, { signal }) });
@@ -95,11 +96,15 @@ export default function WorkspaceCash() {
           <td>{entry.voided ? <span className="badge gray">Dibatalkan</span> : entry.under_review ? <span className="badge amber">Perlu dicek</span> : <span className="badge green">Tercatat</span>}</td>
           <td>{!entry.voided && !isPublished && <div className="portal-actions">
             {entry.under_review && <button className="table-action" onClick={() => act({ action: "review", entry: entry.id }, "Transaksi ditandai sudah dicek.")}><Check size={14} aria-hidden="true" />Sudah dicek</button>}
+            <button className="table-action" onClick={() => setRedating(entry)}><CalendarDays size={14} aria-hidden="true" />Ubah tanggal</button>
             <button className="table-action" onClick={() => voidEntry(entry)}>Batalkan</button>
           </div>}</td>
         </tr>)}</tbody>
       </table></div>}
     </>}
+    {redating && <RedateForm entry={redating} published={data?.published ?? []} close={() => setRedating(undefined)}
+      save={async date => { await change.mutateAsync({ action: "redate", entry: redating.id, date }); setRedating(undefined);
+        setNotice(date.slice(0, 7) === month ? "Tanggal transaksi diubah." : `Tanggal diubah. Transaksi pindah ke ${label(date.slice(0, 7))}.`); }} />}
     {modal === "entry" && data && <EntryForm url={url} options={data} close={() => setModal(undefined)} done={async () => { setModal(undefined); setNotice("Transaksi dicatat."); await client.invalidateQueries({ queryKey: cacheKeys.tenant(userId, tenant) }); }} />}
     {modal === "payment" && <PaymentForm url={url} close={() => setModal(undefined)} done={async total => { setModal(undefined); setNotice(`Pembayaran ${rupiah.format(BigInt(total))} dicatat.`); await client.invalidateQueries({ queryKey: cacheKeys.tenant(userId, tenant) }); }} />}
   </section>;
@@ -233,5 +238,32 @@ function PaymentForm({ url, close, done }: { url: string; close: () => void; don
           : <button className="button primary" disabled={preview.isPending || !options.data!.accounts.length}><Search size={17} aria-hidden="true" />{preview.isPending ? "Menghitung…" : plan ? "Tidak ada yang dibayar" : "Pratinjau"}</button>}
       </div>
     </form>}
+  </WorkspaceModal>;
+}
+
+function RedateForm({ entry, published, close, save }: { entry: Entry; published: string[]; close: () => void; save: (date: string) => Promise<void> }) {
+  const [date, setDate] = useState(entry.date);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const locked = published.includes(date.slice(0, 7));
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try { await save(date); } catch (failure) { setError((failure as Error).message); setBusy(false); }
+  }
+  return <WorkspaceModal title="Ubah tanggal transaksi" icon={CalendarDays} busy={busy} close={close}>
+    <form onSubmit={submit}>
+      <div className="form-body live-form workspace-guided-form">
+        <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Pilih tanggal uang benar-benar diterima atau dikeluarkan. Tanggal di bulan yang sudah dipublikasikan tidak dapat dipilih.</span></p>
+        <p><strong>{entry.description}</strong><br />{entry.direction === "expense" ? "Keluar" : "Masuk"} {rupiah.format(BigInt(entry.amount))} · {entry.fund}</p>
+        <label className="field"><span>Tanggal transaksi</span><input type="date" required value={date} max={today} onChange={event => setDate(event.target.value)} />
+          {locked && <small role="alert">{label(date.slice(0, 7))} sudah dipublikasikan. Pilih tanggal di bulan lain.</small>}</label>
+        {error && <p className="live-alert" role="alert">{error}</p>}
+      </div>
+      <div className="form-footer">
+        <button className="button secondary" type="button" onClick={close} disabled={busy}>Batal</button>
+        <button className="button primary" disabled={busy || locked || !date || date === entry.date}><Check size={17} aria-hidden="true" />{busy ? "Menyimpan…" : "Simpan tanggal"}</button>
+      </div>
+    </form>
   </WorkspaceModal>;
 }

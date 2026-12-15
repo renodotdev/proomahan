@@ -69,6 +69,20 @@ export async function changeCashBook(actor: string, tenant: string, body: Record
         await audit(`cash_entry.${body.action === "review" ? "reviewed" : "voided"}`, "cash_entry", body.entry as string);
         return { success: true };
       }
+      if (body.action === "redate") {
+        if (typeof body.entry !== "string" || !validUuid(body.entry)) fail("Transaksi tidak ditemukan.", 404);
+        let date = "";
+        try { date = realDate(body.date); } catch { fail("Tanggal tidak valid."); }
+        // The publish guard rejects a move out of or into a published month; the placeholder note goes once a real date is set.
+        const { rows: [entry] } = await db.query<{ old: string }>(`
+          UPDATE app.cash_entries e SET transaction_date=$3,description=replace(e.description,' (tanggal belum dikonfirmasi)',''),updated_at=now()
+          FROM (SELECT id,transaction_date FROM app.cash_entries WHERE tenant_id=$1 AND id=$2 FOR UPDATE) old
+          WHERE e.tenant_id=$1 AND e.id=old.id AND e.voided_at IS NULL AND $3::date<=CURRENT_DATE
+          RETURNING old.transaction_date::text AS old`, [tenant, body.entry, date]);
+        if (!entry) fail("Tanggal tidak boleh setelah hari ini, dan transaksi yang dibatalkan tidak dapat diubah.", 409);
+        await audit("cash_entry.redated", "cash_entry", body.entry as string, { from: entry.old, to: date });
+        return { success: true };
+      }
       if (body.action === "publish") {
         const period = monthOf(body.month);
         await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`cash-publish:${tenant}`]);
@@ -91,8 +105,8 @@ export async function changeCashBook(actor: string, tenant: string, body: Record
       if (failure.code === "23505") fail("Bulan ini sudah dipublikasikan.", 409);
       throw error;
     }
-    async function audit(action: string, type: string, id: string | null) {
-      await db.query("INSERT INTO app.audit_events(tenant_id,actor_user_id,action,entity_type,entity_id) VALUES ($1,$2,$3,$4,$5)", [tenant, actor, action, type, id]);
+    async function audit(action: string, type: string, id: string | null, summary?: object) {
+      await db.query("INSERT INTO app.audit_events(tenant_id,actor_user_id,action,entity_type,entity_id,summary) VALUES ($1,$2,$3,$4,$5,$6)", [tenant, actor, action, type, id, summary ?? {}]);
     }
   }, billingStaff);
 }
