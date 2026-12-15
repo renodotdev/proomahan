@@ -7,6 +7,8 @@ import { useDashboard } from "@/components/dashboard-shell";
 import WorkspaceModal from "@/components/workspace-modal";
 import { cacheKeys } from "@/lib/client-cache";
 import { publicPageFields, type PublicPageContent } from "@/lib/public-page-content";
+import { todoItems } from "@/lib/staff-todo";
+import { CircleCheck, ListTodo } from "lucide-react";
 
 type View = "summary" | "rentals" | "bulletin" | "public-page";
 const housingLabels = {
@@ -22,6 +24,8 @@ function usePortal(view: View) {
 
 export function WorkspaceSummary() {
   const { api, url, key } = usePortal("summary");
+  const { summary } = useDashboard();
+  const todos = summary?.todo ? todoItems(summary.todo) : null;
   const [period, setPeriod] = useState("");
   const query = useQuery({
     queryKey: [...key, period],
@@ -33,6 +37,11 @@ export function WorkspaceSummary() {
   const data = query.data;
   return <section className="panel live-panel portal-stack">
     <h2>Ringkasan Lingkungan</h2>
+    {todos && <div className="workspace-todo">
+      <h3 className="workspace-icon-label"><ListTodo size={18} aria-hidden="true" />Perlu dikerjakan</h3>
+      {todos.length ? <ul>{todos.map(item => <li key={item.text}><span>{item.text}</span><Link className="button secondary compact" href={item.href}>{item.action}</Link></li>)}</ul>
+        : <p className="workspace-icon-label"><CircleCheck size={18} aria-hidden="true" />Semua beres, tidak ada yang perlu dikerjakan.</p>}
+    </div>}
     {query.isPending && <p role="status">Memuat ringkasan…</p>}
     {query.error && <p className="live-alert" role="alert">{query.error.message} <button className="text-button" onClick={() => query.refetch()}>Coba lagi</button></p>}
     {data && <>

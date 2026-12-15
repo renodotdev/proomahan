@@ -298,3 +298,8 @@ input::placeholder,textarea::placeholder{color:#64766b;opacity:1}.footer-note{co
  .workspace-cluster-filter .field{flex-basis:100%}
  :is(.live-shell,.modal) .button.compact{min-height:44px}
 }
+.workspace-todo{border:1px solid #f0d9a8;background:#fffaf0;border-radius:12px;padding:16px 18px;display:grid;gap:10px}
+.workspace-todo ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.workspace-todo li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.workspace-todo li>span{flex:1 1 220px;font-size:14px}
+.workspace-todo p{margin:0;color:#3e7259}

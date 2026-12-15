@@ -6,9 +6,10 @@ import WorkspaceNavigation, { type WorkspaceView } from "@/components/workspace-
 import { useConfirmation } from "@/components/action-confirmation";
 import { authClient } from "@/lib/neon/auth-client";
 import { cacheKeys, cacheTimes, createClientCache } from "@/lib/client-cache";
+import type { StaffTodo } from "@/lib/staff-todo";
 
 type Identity = { userId: string; name: string; phone: string | null; signInIdentifier: string | null; mustChangePassword: boolean; tenants: { id: string; name: string }[] };
-type Summary = { selectedTenant: { roles: string[]; cluster_count: number; unread_bills: number } };
+type Summary = { selectedTenant: { roles: string[]; cluster_count: number; unread_bills: number; todo: StaffTodo | null } };
 export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
@@ -95,7 +96,7 @@ function DashboardContent({ userId, client, children }: { userId: string; client
     (canBill && (view === "payments" || view === "cash"))) active = view;
   const error = account.error || summary.error;
   return <div className="live-shell">
-    <WorkspaceNavigation active={active} staff={staff} superAdmin={superAdmin} canBill={canBill} unreadBills={currentSummary?.unread_bills ?? 0} canManage={canManage} name={identity?.name || ""} disabled={!identity || identity.mustChangePassword || leaving} onChoose={resource => router.push(`/workspace?view=${resource}`)} onPassword={() => router.push("/workspace?view=password")} onSignOut={signOut} />
+    <WorkspaceNavigation active={active} staff={staff} superAdmin={superAdmin} canBill={canBill} unreadBills={currentSummary?.unread_bills ?? 0} todo={currentSummary?.todo ?? null} canManage={canManage} name={identity?.name || ""} disabled={!identity || identity.mustChangePassword || leaving} onChoose={resource => router.push(`/workspace?view=${resource}`)} onPassword={() => router.push("/workspace?view=password")} onSignOut={signOut} />
     <main className="live-main">
       {message && <p className="live-alert" role="alert">{message}</p>}
       {error ? <div className="live-alert" role="alert">{error.message}<button className="button secondary" onClick={() => { account.refetch(); if (tenant) summary.refetch(); }}>Coba lagi</button></div> : !identity || leaving ? <p role="status">{leaving ? "Keluar dari akun…" : "Memuat akun…"}</p> : <DashboardContext.Provider value={{ userId, identity, tenant, summary: currentSummary, api }}>

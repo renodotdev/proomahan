@@ -3,6 +3,7 @@ import { useEffect, useId, useRef } from "react";
 import Link from "next/link";
 import { BookOpen, Building2, DoorOpen, ExternalLink, FileText, Globe, House, KeyRound, LogOut, Menu, ReceiptText, UsersRound, X, LayoutDashboard, Megaphone, ClipboardCheck } from "lucide-react";
 import type { CoreResource } from "@/lib/neon/core-input";
+import type { StaffTodo } from "@/lib/staff-todo";
 
 export type WorkspaceView = CoreResource | "password" | "documents" | "bills" | "rentals" | "summary" | "bulletin" | "public-page" | "payments" | "cash";
 
@@ -11,6 +12,7 @@ type Props = {
   staff: boolean;
   superAdmin: boolean;
   unreadBills: number;
+  todo: StaffTodo | null;
   canManage: boolean;
   canBill: boolean;
   name: string;
@@ -20,7 +22,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-export default function WorkspaceNavigation({ active, staff, superAdmin, unreadBills, canManage, canBill, name, disabled, onChoose, onPassword, onSignOut }: Props) {
+export default function WorkspaceNavigation({ active, staff, superAdmin, unreadBills, todo, canManage, canBill, name, disabled, onChoose, onPassword, onSignOut }: Props) {
   const drawer = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const drawerId = useId();
@@ -34,9 +36,9 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
     drawer.current?.close();
     onChoose(resource);
   }
-  type Item = { view: WorkspaceView | "public-site"; label: string; icon: typeof House; href?: string; badge?: number };
+  type Item = { view: WorkspaceView | "public-site"; label: string; icon: typeof House; href?: string; badge?: number; badgeLabel?: string };
   const link = (view: string) => `/workspace?view=${view}`;
-  const bills: Item = { view: "bills", label: canBill ? "Tagihan" : "Tagihan saya", icon: ReceiptText, href: "/bills", badge: unreadBills };
+  const bills: Item = { view: "bills", label: canBill ? "Tagihan" : "Tagihan saya", icon: ReceiptText, href: "/bills", badge: unreadBills, badgeLabel: `${unreadBills} tagihan baru` };
   const units: Item = { view: "units", label: canManage ? "Unit hunian" : "Hunian saya", icon: House };
   const people: Item = { view: "people", label: canManage ? "Warga" : "Profil saya", icon: UsersRound };
   const documents: Item = { view: "documents", label: "Dokumen saya", icon: FileText, href: "/documents" };
@@ -45,7 +47,7 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
   // Grouped by job: money, residents and units, information. Account actions sit by the account name.
   const groups: [string | null, Item[]][] = staff ? [
     [null, [{ view: "summary", label: "Ringkasan", icon: LayoutDashboard, href: link("summary") }]],
-    ["Keuangan", canBill ? [bills, { view: "cash", label: "Buku kas", icon: BookOpen, href: link("cash") }, { view: "payments", label: "Verifikasi pembayaran", icon: ClipboardCheck, href: link("payments") }] : [bills]],
+    ["Keuangan", canBill ? [bills, { view: "cash", label: "Buku kas", icon: BookOpen, href: link("cash"), badge: todo?.review, badgeLabel: `${todo?.review} transaksi perlu dicek` }, { view: "payments", label: "Verifikasi pembayaran", icon: ClipboardCheck, href: link("payments"), badge: todo?.pending, badgeLabel: `${todo?.pending} bukti bayar menunggu verifikasi` }] : [bills]],
     ["Warga & unit", [units, people, ...(canManage ? [{ view: "clusters" as const, label: "Klaster", icon: Building2 }] : []), { view: "rentals", label: "Sewa & kosong", icon: DoorOpen, href: link("rentals") }]],
     ["Informasi", [bulletin, documents, ...(superAdmin ? [{ view: "public-page" as const, label: "Atur halaman publik", icon: Globe, href: link("public-page") }] : []), publicSite]],
   ] : [
@@ -53,9 +55,9 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
     ["Data saya", [units, people, documents]],
     ["Informasi", [bulletin, publicSite]],
   ];
-  const item = ({ view, label, icon: Icon, href, badge }: Item) => {
+  const item = ({ view, label, icon: Icon, href, badge, badgeLabel }: Item) => {
     const current = active === view;
-    const inner = <><Icon size={18} />{label}{!!badge && <span className="live-status" aria-label={`${badge} tagihan baru`}>{badge}</span>}</>;
+    const inner = <><Icon size={18} />{label}{!!badge && <span className="live-status" aria-label={badgeLabel}>{badge}</span>}</>;
     if (disabled) return <button key={view} type="button" className="nav-item" disabled>{inner}</button>;
     if (href) return <Link key={view} href={href} className={`nav-item ${current ? "active" : ""}`} aria-current={current ? "page" : undefined} onClick={() => drawer.current?.close()}>{inner}</Link>;
     return <button key={view} type="button" className={`nav-item ${current ? "active" : ""}`} aria-current={current ? "page" : undefined} onClick={() => choose(view as CoreResource)}>{inner}</button>;

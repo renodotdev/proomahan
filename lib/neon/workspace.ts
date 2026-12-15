@@ -1,4 +1,5 @@
 import "server-only";
+import type { StaffTodo } from "../staff-todo.ts";
 import { getVerifiedSession } from "./auth-server.ts";
 import { getDatabase } from "./database.ts";
 import { DatabaseAccessError, withActorTenant } from "./tenant-context.ts";
@@ -39,7 +40,16 @@ export async function workspaceSummary(tenantId:string, known?:Awaited<ReturnTyp
        WHERE p.tenant_id=t.id AND m.user_id=$2 AND m.status='active' AND i.status='issued'
         AND p.notification_created_at IS NOT NULL AND p.notification_read_at IS NULL) AS unread_bills
     FROM app.tenants t WHERE t.id=$1`,[tenantId,identity.userId]);
-  return {...result.rows[0],roles};
+  const billing=roles.includes("super_admin")||roles.includes("billing_admin");
+  const todo=billing?(await db.query<StaffTodo>(`
+    SELECT to_char(CURRENT_DATE,'YYYY-MM') AS month,
+      EXISTS(SELECT 1 FROM app.billing_runs WHERE tenant_id=$1 AND scope='all_eligible' AND period=date_trunc('month',CURRENT_DATE)) AS issued,
+      CASE WHEN n.next<date_trunc('month',CURRENT_DATE) THEN to_char(n.next,'YYYY-MM') END AS "publishMonth",
+      (SELECT count(*)::int FROM app.cash_entries WHERE tenant_id=$1 AND under_review AND voided_at IS NULL AND date_trunc('month',transaction_date)=n.next) AS "publishReview",
+      (SELECT count(*)::int FROM app.cash_entries WHERE tenant_id=$1 AND under_review AND voided_at IS NULL) AS review,
+      (SELECT count(*)::int FROM app.payments WHERE tenant_id=$1 AND status='submitted') AS pending
+    FROM (SELECT (SELECT max(period)+interval '1 month' FROM app.cash_report_months WHERE tenant_id=$1)::date AS next) n`,[tenantId])).rows[0]:null;
+  return {...result.rows[0],roles,todo};
  });
  return {...identity,selectedTenant:summary};
 }
