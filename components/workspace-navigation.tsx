@@ -34,32 +34,44 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
     drawer.current?.close();
     onChoose(resource);
   }
-  const portalLinks = [
-    ...(staff ? [
-      { view: "summary", label: "Ringkasan", icon: LayoutDashboard },
-      { view: "rentals", label: "Unit Sewa dan Kosong", icon: House },
-    ] : []),
-    { view: "bulletin", label: "Papan Pengumuman", icon: Megaphone },
-    ...(canBill ? [{ view: "payments", label: "Verifikasi Pembayaran", icon: ClipboardCheck }, { view: "cash", label: "Buku Kas", icon: BookOpen }] : []),
-    ...(superAdmin ? [{ view: "public-page", label: "Pengaturan Halaman Publik", icon: Globe }] : []),
+  type Item = { view: WorkspaceView; label: string; icon: typeof House; href?: string; badge?: number };
+  const link = (view: string) => `/workspace?view=${view}`;
+  const bills: Item = { view: "bills", label: canBill ? "Tagihan" : "Tagihan saya", icon: ReceiptText, href: "/bills", badge: unreadBills };
+  const units: Item = { view: "units", label: canManage ? "Unit hunian" : "Hunian saya", icon: House };
+  const people: Item = { view: "people", label: canManage ? "Warga" : "Profil saya", icon: UsersRound };
+  const documents: Item = { view: "documents", label: "Dokumen saya", icon: FileText, href: "/documents" };
+  const bulletin: Item = { view: "bulletin", label: "Papan pengumuman", icon: Megaphone, href: link("bulletin") };
+  // Grouped by job: money, residents and units, information, account.
+  const groups: [string | null, Item[]][] = staff ? [
+    [null, [{ view: "summary", label: "Ringkasan", icon: LayoutDashboard, href: link("summary") }]],
+    ["Keuangan", canBill ? [bills, { view: "cash", label: "Buku kas", icon: BookOpen, href: link("cash") }, { view: "payments", label: "Verifikasi pembayaran", icon: ClipboardCheck, href: link("payments") }] : [bills]],
+    ["Warga & unit", [units, people, ...(canManage ? [{ view: "clusters" as const, label: "Klaster", icon: Building2 }] : []), { view: "rentals", label: "Unit sewa dan kosong", icon: House, href: link("rentals") }]],
+    ["Informasi", [bulletin, ...(superAdmin ? [{ view: "public-page" as const, label: "Atur halaman publik", icon: Globe, href: link("public-page") }] : [])]],
+    ["Akun", [documents]],
+  ] : [
+    [null, [bulletin]],
+    ["Data saya", [units, people, documents, bills]],
+    ["Akun", []],
   ];
+  const item = ({ view, label, icon: Icon, href, badge }: Item) => {
+    const current = active === view;
+    const inner = <><Icon size={18} />{label}{!!badge && <span className="live-status" aria-label={`${badge} tagihan baru`}>{badge}</span>}</>;
+    if (disabled) return <button key={view} type="button" className="nav-item" disabled>{inner}</button>;
+    if (href) return <Link key={view} href={href} className={`nav-item ${current ? "active" : ""}`} aria-current={current ? "page" : undefined} onClick={() => drawer.current?.close()}>{inner}</Link>;
+    return <button key={view} type="button" className={`nav-item ${current ? "active" : ""}`} aria-current={current ? "page" : undefined} onClick={() => choose(view as CoreResource)}>{inner}</button>;
+  };
   const content = <>
     <Link href="/" className="live-brand" onClick={() => drawer.current?.close()}>proomahan<span>.</span></Link>
     <div className="workspace-nav-heading"><span className="eyebrow">{staff ? "ADMINISTRASI" : "RUANG WARGA"}</span><strong>{name || "Memuat akun…"}</strong></div>
     <nav aria-label="Menu dashboard">
-      {portalLinks.map(({ view, label, icon: Icon }) => disabled
-        ? <button key={view} type="button" className="nav-item" disabled><Icon size={18} />{label}</button>
-        : <Link key={view} href={`/workspace?view=${view}`} className={`nav-item ${active === view ? "active" : ""}`}
-            aria-current={active === view ? "page" : undefined} onClick={() => drawer.current?.close()}><Icon size={18} />{label}</Link>)}
-      <span className="workspace-nav-label">{canManage ? "Data lingkungan" : "Data saya"}</span>
-      <button type="button" className={`nav-item ${active === "units" ? "active" : ""}`} aria-current={active === "units" ? "page" : undefined} disabled={disabled} onClick={() => choose("units")}><House size={18} />{canManage ? "Unit hunian" : "Hunian saya"}</button>
-      <button type="button" className={`nav-item ${active === "people" ? "active" : ""}`} aria-current={active === "people" ? "page" : undefined} disabled={disabled} onClick={() => choose("people")}><UsersRound size={18} />{canManage ? "Warga" : "Profil saya"}</button>
-      {canManage && <button type="button" className={`nav-item ${active === "clusters" ? "active" : ""}`} aria-current={active === "clusters" ? "page" : undefined} disabled={disabled} onClick={() => choose("clusters")}><Building2 size={18} />Klaster</button>}
-      {disabled ? <button type="button" className="nav-item" disabled><FileText size={18} />Dokumen saya</button> : <Link href="/documents" className={`nav-item ${active === "documents" ? "active" : ""}`} aria-current={active === "documents" ? "page" : undefined} onClick={() => drawer.current?.close()}><FileText size={18} />Dokumen saya</Link>}
-      {disabled ? <button type="button" className="nav-item" disabled><ReceiptText size={18} />Tagihan saya</button> : <Link href="/bills" className={`nav-item ${active === "bills" ? "active" : ""}`} aria-current={active === "bills" ? "page" : undefined} onClick={() => drawer.current?.close()}><ReceiptText size={18} />{canBill ? "Tagihan" : "Tagihan saya"}{unreadBills > 0 && <span className="live-status" aria-label={`${unreadBills} tagihan baru`}>{unreadBills}</span>}</Link>}
-      <span className="workspace-nav-label">Akun</span>
-      <button type="button" className={`nav-item ${active === "password" ? "active" : ""}`} aria-current={active === "password" ? "page" : undefined} disabled={disabled} onClick={() => { drawer.current?.close(); onPassword(); }}><KeyRound size={18} />Ubah kata sandi</button>
-      <Link href="/" className="nav-item" onClick={() => drawer.current?.close()}><Globe size={18} />Halaman publik</Link>
+      {groups.map(([title, items]) => <div key={title ?? "top"} style={{ display: "contents" }}>
+        {title && <span className="workspace-nav-label">{title}</span>}
+        {items.map(item)}
+        {title === "Akun" && <>
+          <button type="button" className={`nav-item ${active === "password" ? "active" : ""}`} aria-current={active === "password" ? "page" : undefined} disabled={disabled} onClick={() => { drawer.current?.close(); onPassword(); }}><KeyRound size={18} />Ubah kata sandi</button>
+          <Link href="/" className="nav-item" onClick={() => drawer.current?.close()}><Globe size={18} />Lihat halaman publik</Link>
+        </>}
+      </div>)}
     </nav>
     <button type="button" className="nav-item workspace-sign-out" onClick={() => { drawer.current?.close(); onSignOut(); }}><LogOut size={18} />Keluar</button>
   </>;

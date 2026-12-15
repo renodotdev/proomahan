@@ -40,6 +40,17 @@ async function recipients(db: PoolClient, tenant: string, selection: { search: s
 
 export async function listInvoices(actor: string, tenant: string, params: URLSearchParams) {
   if (params.has("gridStart")) return billingGrid(actor, tenant, params);
+  const unpaid = params.get("unpaid");
+  if (unpaid !== null) {
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(unpaid)) throw new DatabaseAccessError("Bulan tidak valid.", 400);
+    // Unit codes and amounts only, no names: this list is meant to be shared with residents.
+    return withActorTenant(actor, tenant, async db => ({ units: (await db.query(`
+      SELECT coalesce(u.code,i.unit_label_snapshot) AS unit,sum(i.total_amount-b.paid_amount)::text AS remaining
+      FROM app.invoices i JOIN app.invoice_balances b ON (b.tenant_id,b.invoice_id)=(i.tenant_id,i.id)
+      JOIN app.units u ON (u.tenant_id,u.id)=(i.tenant_id,i.unit_id)
+      WHERE i.tenant_id=$1 AND i.status='issued' AND i.period=$2::date AND b.paid_amount<i.total_amount
+      GROUP BY 1 ORDER BY 1`, [tenant, `${unpaid}-01`])).rows }), billingStaff);
+  }
   if (params.has("schedules")) {
     return withActorTenant(actor, tenant, async db => ({ schedules: await getBillSchedules(db, tenant) }), billingStaff);
   }
@@ -59,6 +70,7 @@ export async function listInvoices(actor: string, tenant: string, params: URLSea
     const { rows } = await db.query(`
       SELECT i.id,i.invoice_number,i.period::text,i.issue_date::text,i.due_date::text,i.status,i.kind,i.void_reason,
         i.total_amount,b.paid_amount,i.bill_to_name_snapshot,i.unit_label_snapshot,
+        i.period>date_trunc('month',CURRENT_DATE) AS upcoming,
         EXISTS (SELECT 1 FROM app.invoice_participants n JOIN app.tenant_memberships m
           ON (m.tenant_id,m.person_id)=(n.tenant_id,n.person_id)
           WHERE (n.tenant_id,n.invoice_id)=(i.tenant_id,i.id) AND m.user_id=$3 AND m.status='active'
@@ -75,7 +87,7 @@ export async function listInvoices(actor: string, tenant: string, params: URLSea
             SELECT 1 FROM app.invoice_participants p WHERE (p.tenant_id,p.invoice_id,p.person_id)=(i.tenant_id,i.id,m.person_id)
           ))
       )))
-      AND (NOT $5::boolean OR (i.status='issued' AND (b.paid_amount<i.total_amount OR (
+      AND (NOT $5::boolean OR (i.status='issued' AND i.period<=date_trunc('month',CURRENT_DATE) AND (b.paid_amount<i.total_amount OR (
         NOT $2::boolean AND EXISTS (
           SELECT 1 FROM app.invoice_participants n JOIN app.tenant_memberships m
             ON (m.tenant_id,m.person_id)=(n.tenant_id,n.person_id)
@@ -83,7 +95,7 @@ export async function listInvoices(actor: string, tenant: string, params: URLSea
             AND n.notification_created_at IS NOT NULL AND n.notification_read_at IS NULL
         )
       ))))
-      ORDER BY unread DESC,i.period DESC,i.issue_date DESC,i.id DESC LIMIT 21 OFFSET $4`, [tenant, canManage, actor, (page - 1) * 20, ongoing]);
+      ORDER BY unread DESC,i.period>date_trunc('month',CURRENT_DATE),i.period DESC,i.issue_date DESC,i.id DESC LIMIT 21 OFFSET $4`, [tenant, canManage, actor, (page - 1) * 20, ongoing]);
     return { rows: rows.slice(0, 20), hasNext: rows.length > 20, canManage };
   });
 }

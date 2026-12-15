@@ -118,8 +118,14 @@ export async function recordUnitPayment(actor: string, tenant: string, body: Rec
 
 export async function paymentOptions(actor: string, tenant: string) {
   return withActorTenant(actor, tenant, async db => {
-    const units = await db.query(`SELECT u.id,u.code,concat(c.name,' · ',u.number) AS label FROM app.units u
-      JOIN app.clusters c ON (c.tenant_id,c.id)=(u.tenant_id,u.cluster_id) WHERE u.tenant_id=$1 AND u.archived_at IS NULL ORDER BY c.name,u.number`, [tenant]);
+    // Names make the unit list searchable by who lives there (current occupants, else current owners).
+    const units = await db.query(`SELECT u.id,u.code,concat(c.name,' · ',u.number) AS label,coalesce(
+        (SELECT string_agg(DISTINCT p.full_name,', ') FROM app.unit_occupancies o JOIN app.occupancy_members m ON (m.tenant_id,m.occupancy_id)=(o.tenant_id,o.id)
+          JOIN app.people p ON (p.tenant_id,p.id)=(m.tenant_id,m.person_id) WHERE o.tenant_id=u.tenant_id AND o.unit_id=u.id
+          AND o.start_date<=CURRENT_DATE AND (o.end_date IS NULL OR o.end_date>CURRENT_DATE) AND m.start_date<=CURRENT_DATE AND (m.end_date IS NULL OR m.end_date>CURRENT_DATE)),
+        (SELECT string_agg(DISTINCT p.full_name,', ') FROM app.unit_ownerships w JOIN app.people p ON (p.tenant_id,p.id)=(w.tenant_id,w.person_id)
+          WHERE w.tenant_id=u.tenant_id AND w.unit_id=u.id AND w.start_date<=CURRENT_DATE AND (w.end_date IS NULL OR w.end_date>CURRENT_DATE)),'') AS names
+      FROM app.units u JOIN app.clusters c ON (c.tenant_id,c.id)=(u.tenant_id,u.cluster_id) WHERE u.tenant_id=$1 AND u.archived_at IS NULL ORDER BY c.name,u.number`, [tenant]);
     const fees = await db.query(`SELECT DISTINCT f.id,f.name,coalesce(fu.name,f.name) AS fund FROM app.fee_schedules s
       JOIN app.fee_items f ON (f.tenant_id,f.id)=(s.tenant_id,s.fee_item_id) LEFT JOIN app.funds fu ON (fu.tenant_id,fu.id)=(f.tenant_id,f.fund_id)
       WHERE s.tenant_id=$1 AND f.active AND s.water_tariff_id IS NULL ORDER BY fund`, [tenant]);

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { useDebounce } from "@/lib/use-debounce";
 import { Archive, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleAlert,
-  CircleHelp, Clock3, Droplets, House, ReceiptText, RefreshCw, Search, WalletCards, XCircle } from "lucide-react";
+  CircleHelp, Clock3, Copy, Droplets, House, MessageCircle, ReceiptText, RefreshCw, Search, WalletCards, XCircle } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
@@ -15,7 +15,7 @@ import { cacheKeys } from "@/lib/client-cache";
 type Invoice = {
   id: string; unread: boolean; invoice_number: string; period: string; issue_date: string; due_date: string;
   status: "draft" | "issued" | "void"; kind: "dues" | "water"; items: string | null; void_reason: string | null;
-  total_amount: string; paid_amount: string; consumption: string | null; bill_to_name_snapshot: string; unit_label_snapshot: string;
+  total_amount: string; paid_amount: string; consumption: string | null; bill_to_name_snapshot: string; unit_label_snapshot: string; upcoming?: boolean;
 };
 type Recipient = { unit_id: string; person_id: string; name: string; unit_label: string; occupants: number };
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -41,11 +41,12 @@ function BillsList() {
   const [editor, setEditor] = useState<{ invoice?: Invoice }>();
   const [issuing, setIssuing] = useState(false);
   const [grid, setGrid] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState("");
   const url = `/api/neighborhoods/${tenant}/invoices`;
   const billKey = [...cacheKeys.tenant(userId, tenant), "invoices"];
   const query = useQuery({
-    queryKey: [...billKey, status, page, mine], staleTime: 0,
+    queryKey: [...billKey, status, page, mine],
     queryFn: ({ signal }) => api<{ rows: Invoice[]; hasNext: boolean; canManage: boolean }>(`${url}?page=${page}&status=${status}${mine ? "&mine=1" : ""}`, { signal }),
   });
 
@@ -73,19 +74,20 @@ function BillsList() {
       <div className="live-section-heading">
         <h2 className="workspace-icon-label"><ReceiptText size={21} aria-hidden="true" />{query.isSuccess && !canManage ? "Tagihan saya" : "Tagihan"}</h2>
         {canManage && <div className="portal-actions">
+          <button className="button secondary" onClick={() => setSharing(true)}><MessageCircle size={17} aria-hidden="true" />Daftar belum lunas</button>
           <button className="button secondary" onClick={() => setIssuing(true)}><CalendarPlus size={17} aria-hidden="true" />Terbitkan bulan</button>
           <button className="button primary" onClick={() => setEditor({})}><ReceiptText size={17} aria-hidden="true" />Catat tagihan</button>
         </div>}
       </div>
-      {staff && <div className="portal-actions" role="group" aria-label="Tampilan tagihan">
-        <button className="button secondary compact" aria-pressed={grid} onClick={() => { setGrid(true); setMineOverride(false); }}>Matriks</button>
-        <button className="button secondary compact" aria-pressed={!mine && !grid} onClick={() => { setGrid(false); setMineOverride(false); setPage(1); }}>Tagihan lingkungan</button>
+      {staff && <div className="portal-actions" role="group" aria-label="Tampilan tagihan"><span className="workspace-group-label">Lihat:</span>
+        <button className="button secondary compact" aria-pressed={grid} onClick={() => { setGrid(true); setMineOverride(false); }}>Tabel per bulan</button>
+        <button className="button secondary compact" aria-pressed={!mine && !grid} onClick={() => { setGrid(false); setMineOverride(false); setPage(1); }}>Daftar tagihan warga</button>
         <button className="button secondary compact" aria-pressed={mine && !grid} onClick={() => { setGrid(false); setMineOverride(true); setPage(1); }}>Tagihan saya</button>
       </div>}
       {grid && canManage ? <BillingGrid url={url} /> : <>
-      <div className="workspace-bill-filters" role="group" aria-label="Filter tagihan">
-        <button className="button secondary compact" aria-pressed={status === "ongoing"} onClick={() => { setStatus("ongoing"); setPage(1); }}><Clock3 size={16} aria-hidden="true" />Sedang berjalan</button>
-        <button className="button secondary compact" aria-pressed={status === "all"} onClick={() => { setStatus("all"); setPage(1); }}><Archive size={16} aria-hidden="true" />Semua tagihan</button>
+      <div className="workspace-bill-filters" role="group" aria-label="Filter tagihan"><span className="workspace-group-label">Tampilkan:</span>
+        <button className="button secondary compact" aria-pressed={status === "ongoing"} onClick={() => { setStatus("ongoing"); setPage(1); }}><Clock3 size={16} aria-hidden="true" />Belum lunas</button>
+        <button className="button secondary compact" aria-pressed={status === "all"} onClick={() => { setStatus("all"); setPage(1); }}><Archive size={16} aria-hidden="true" />Semua, termasuk lunas</button>
       </div>
       {notice && <p className="info-note" role="status">{notice}</p>}
       {query.isPending && <p role="status">Memuat tagihan…</p>}
@@ -95,8 +97,8 @@ function BillsList() {
           onVoid={canManage ? () => setEditor({ invoice }) : undefined} onPayment={!canManage ? () => openPayment(invoice) : undefined} />)}
       </ul> : <div className="live-empty">
         <ReceiptText size={28} aria-hidden="true" />
-        <h3>{status === "ongoing" ? "Tidak ada tagihan berjalan" : "Belum ada tagihan pada halaman ini"}</h3>
-        {status === "ongoing" && <p>Lihat <strong>Semua tagihan</strong> untuk riwayat tagihan.</p>}
+        <h3>{status === "ongoing" ? "Semua tagihan sudah lunas" : "Belum ada tagihan pada halaman ini"}</h3>
+        {status === "ongoing" && <p>Pilih <strong>Semua, termasuk lunas</strong> untuk melihat riwayat.</p>}
       </div>)}
       {query.isSuccess && (page > 1 || query.data.hasNext) && <div className="live-pagination"><div>
         <button className="button secondary compact" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} aria-hidden="true" />Sebelumnya</button>
@@ -105,6 +107,7 @@ function BillsList() {
       </div></div>}
       </>}
     </section>
+    {sharing && <UnpaidList url={url} close={() => setSharing(false)} />}
     {canManage && <section className="panel live-panel workspace-billing workspace-schedule-panel">
       <div className="live-section-heading">
         <div><h2 className="workspace-icon-label"><CalendarDays size={21} aria-hidden="true" />Jadwal tagihan</h2>
@@ -149,25 +152,25 @@ function InvoiceCard({ invoice, onVoid, onPayment }: { invoice: Invoice; onVoid?
   const paid = BigInt(invoice.paid_amount);
   const total = BigInt(invoice.total_amount);
   const settled = invoice.status === "issued" && paid >= total;
-  const status = invoice.status === "void" ? "Dibatalkan" : invoice.status === "draft" ? "Draf" : settled ? "Lunas" : paid > 0n ? "Terbayar sebagian" : "Belum dibayar";
+  // Bills for months that have not started yet (issued when someone pays ahead) are not owed yet.
+  const status = invoice.status === "void" ? "Dibatalkan" : invoice.status === "draft" ? "Draf" : settled ? "Lunas" : invoice.upcoming ? "Bulan mendatang" : paid > 0n ? "Terbayar sebagian" : "Belum dibayar";
   const name = invoice.items || (invoice.kind === "dues" ? "Iuran" : "Air");
 
   return <li className="workspace-bill-card">
     <div className="workspace-bill-card-heading">
       <h3 className="workspace-icon-label">{invoice.kind === "water" ? <Droplets size={18} aria-hidden="true" /> : <ReceiptText size={18} aria-hidden="true" />}{name}</h3>
-      <span className={`live-status ${settled ? "" : invoice.status === "issued" ? "workspace-bill-unpaid" : "archived"}`}>{status}</span>
+      <span className={`live-status ${settled ? "" : invoice.upcoming ? "archived" : invoice.status === "issued" ? "workspace-bill-unpaid" : "archived"}`}>{status}</span>
     </div>
     <p className="workspace-icon-label"><House size={15} aria-hidden="true" />{invoice.unit_label_snapshot} · {invoice.bill_to_name_snapshot}</p>
     <p className="workspace-icon-label"><CalendarDays size={15} aria-hidden="true" />{periodFormat.format(new Date(invoice.period))} · Jatuh tempo {dateFormat.format(new Date(invoice.due_date))}</p>
     {invoice.consumption !== null && <p className="workspace-icon-label"><Droplets size={15} aria-hidden="true" />Pemakaian {Number(invoice.consumption).toLocaleString("id-ID")} m³</p>}
     <dl className="workspace-bill-amounts">
-      {invoice.status === "issued" && <div><dt>Sisa tagihan</dt><dd>{rupiah.format(total - paid)}</dd></div>}
+      {invoice.status === "issued" && <div><dt>{invoice.upcoming ? "Belum jatuh tempo" : "Sisa tagihan"}</dt><dd>{rupiah.format(total - paid)}</dd></div>}
       <div><dt>Total</dt><dd>{rupiah.format(total)}</dd></div>
       <div><dt>Terbayar</dt><dd>{rupiah.format(paid)}</dd></div>
     </dl>
     {invoice.void_reason && <p>Alasan pembatalan: {invoice.void_reason}</p>}
     <div className="workspace-bill-card-footer">
-      <small>{invoice.invoice_number}</small>
       {invoice.unread && <span className="live-status">Baru</span>}
       {onPayment && <button className="button secondary compact" onClick={onPayment}>Rincian tagihan</button>}
       {onVoid && invoice.status === "issued" && paid === 0n && <button className="button secondary compact live-danger-outline" onClick={onVoid}
@@ -387,5 +390,28 @@ function MonthIssuer({ url, close, onIssued }: { url: string; close: () => void;
           : <button className="button primary" disabled={preview.isPending}><Search size={17} aria-hidden="true" />{preview.isPending ? "Menghitung…" : plan ? "Tidak ada yang ditagih" : "Pratinjau"}</button>}
       </div>
     </form>
+  </WorkspaceModal>;
+}
+
+function UnpaidList({ url, close }: { url: string; close: () => void }) {
+  const { api, identity, tenant } = useDashboard();
+  const [month, setMonth] = useState(yearMonth.format(new Date()));
+  const [copied, setCopied] = useState(false);
+  const list = useQuery({ queryKey: [url, "unpaid", month], enabled: !!month,
+    queryFn: ({ signal }) => api<{ units: { unit: string; remaining: string }[] }>(`${url}?unpaid=${month}`, { signal }) });
+  const units = list.data?.units ?? [];
+  const text = [`Iuran ${periodFormat.format(new Date(`${month}-01`))} ${identity.tenants.find(item => item.id === tenant)?.name ?? ""} yang belum lunas:`.replace(/ +/g, " "),
+    ...units.map(row => `• ${row.unit}: ${rupiah.format(BigInt(row.remaining))}`),
+    units.length ? `${units.length} unit. Mohon segera dilunasi, terima kasih.` : "Semua unit sudah lunas. Terima kasih."].join("\n");
+  return <WorkspaceModal title="Daftar belum lunas" icon={MessageCircle} busy={false} close={close}>
+    <div className="form-body live-form workspace-guided-form">
+      <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Daftar ini hanya berisi kode unit dan sisa tagihan, tanpa nama warga, supaya aman dibagikan ke grup.</span></p>
+      <label className="field"><span>Bulan</span><input type="month" value={month} max={yearMonth.format(new Date())} onChange={event => { setMonth(event.target.value); setCopied(false); }} /></label>
+      {list.isPending ? <p role="status">Memuat…</p> : list.error ? <p className="live-alert" role="alert">{list.error.message}</p> : <pre className="workspace-receipt">{text}</pre>}
+    </div>
+    <div className="form-footer">
+      <button className="button secondary" type="button" disabled={!list.isSuccess} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}><Copy size={17} aria-hidden="true" />{copied ? "Tersalin" : "Salin"}</button>
+      <a className="button primary" aria-disabled={!list.isSuccess} href={list.isSuccess ? `https://wa.me/?text=${encodeURIComponent(text)}` : undefined} target="_blank" rel="noreferrer"><MessageCircle size={17} aria-hidden="true" />Kirim lewat WhatsApp</a>
+    </div>
   </WorkspaceModal>;
 }

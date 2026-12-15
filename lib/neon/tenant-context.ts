@@ -15,20 +15,22 @@ export async function withActorTenant<T>(actorId: string, tenantId: string, work
   if (!validUuid(actorId) || !validUuid(tenantId)) throw new DatabaseAccessError("Invalid account or neighborhood", 400);
   const client = await getDatabase().connect();
   try {
-    await client.query("BEGIN");
-    await client.query("SET LOCAL ROLE proomahan_app");
-    await client.query("SELECT set_config('app.actor_id',$1,true),set_config('app.tenant_id','',true)", [actorId]);
-    const profile = await client.query<{status:string;must_change_password:boolean}>("SELECT status,must_change_password FROM app.user_profiles WHERE user_id=$1", [actorId]);
-    if (profile.rows[0]?.status !== "active" || profile.rows[0].must_change_password) throw new DatabaseAccessError("Account requires administrator setup or a password change");
-    const platform = await client.query("SELECT id FROM app.platform_role_assignments WHERE user_id=$1 AND starts_at<=now() AND revoked_at IS NULL", [actorId]);
-    const membership = await client.query<{id:string}>("SELECT id FROM app.tenant_memberships WHERE user_id=$1 AND tenant_id=$2 AND status='active'", [actorId,tenantId]);
-    if (!platform.rows.length && !membership.rows.length) throw new DatabaseAccessError("No active neighborhood membership");
-    await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenantId]);
-    const tenant = await client.query("SELECT id,timezone FROM app.tenants WHERE id=$1 AND status='active'", [tenantId]);
-    if (!tenant.rows.length) throw new DatabaseAccessError("Neighborhood is unavailable");
-    await client.query("SELECT set_config('TimeZone',$1,true)", [tenant.rows[0].timezone]);
-    const assigned = membership.rows.length ? await client.query<{role: DatabaseRole}>("SELECT role FROM app.role_assignments WHERE tenant_id=$1 AND membership_id=$2 AND starts_at<=now() AND ends_at>now() AND (revoked_at IS NULL OR revoked_at>now())", [tenantId,membership.rows[0].id]) : {rows:[]};
-    const roles: DatabaseRole[] = platform.rows.length ? ["super_admin"] : assigned.rows.map(row => row.role);
+    // One round trip: ids are validated UUIDs above, so inlining them is safe. Order matters: context is set before the checks read RLS tables.
+    const results = await client.query(`BEGIN; SET LOCAL ROLE proomahan_app;
+      SELECT set_config('app.actor_id','${actorId}',true),set_config('app.tenant_id','${tenantId}',true);
+      SELECT p.status,p.must_change_password,
+        EXISTS(SELECT 1 FROM app.platform_role_assignments r WHERE r.user_id=p.user_id AND r.starts_at<=now() AND r.revoked_at IS NULL) AS platform,
+        m.id AS membership,t.id IS NOT NULL AS tenant,set_config('TimeZone',COALESCE(t.timezone,'UTC'),true) AS timezone,
+        ARRAY(SELECT a.role::text FROM app.role_assignments a WHERE a.tenant_id=m.tenant_id AND a.membership_id=m.id AND a.starts_at<=now() AND a.ends_at>now() AND (a.revoked_at IS NULL OR a.revoked_at>now())) AS roles
+      FROM app.user_profiles p
+      LEFT JOIN app.tenant_memberships m ON m.user_id=p.user_id AND m.tenant_id='${tenantId}' AND m.status='active'
+      LEFT JOIN app.tenants t ON t.id='${tenantId}' AND t.status='active'
+      WHERE p.user_id='${actorId}'`) as unknown as { rows: any[] }[];
+    const context = results[results.length - 1].rows[0] as { status: string; must_change_password: boolean; platform: boolean; membership: string | null; tenant: boolean; roles: DatabaseRole[] } | undefined;
+    if (context?.status !== "active" || context.must_change_password) throw new DatabaseAccessError("Account requires administrator setup or a password change");
+    if (!context.platform && !context.membership) throw new DatabaseAccessError("No active neighborhood membership");
+    if (!context.tenant) throw new DatabaseAccessError("Neighborhood is unavailable");
+    const roles: DatabaseRole[] = context.platform ? ["super_admin"] : context.roles;
     if (requiredRoles.length && !roles.includes("super_admin") && !roles.some(role => requiredRoles.includes(role))) throw new DatabaseAccessError("Current role does not allow this operation");
     const result = await work(client,roles);
     await client.query("COMMIT"); return result;

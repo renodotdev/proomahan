@@ -20,8 +20,15 @@ export async function workspaceIdentity() {
  return {userId:session.user.id,name:current.display_name,phone:current.phone,signInIdentifier:current.sign_in_identifier,mustChangePassword:current.must_change_password,tenants:tenants.rows};
 }
 
-export async function workspaceSummary(tenantId:string) {
+// With no tenant given, the first neighborhood's summary rides along so the client needs one request to start.
+export async function workspaceStart() {
  const identity=await workspaceIdentity();
+ const tenant=identity.tenants[0]?.id;
+ return tenant&&!identity.mustChangePassword?workspaceSummary(tenant,identity):identity;
+}
+
+export async function workspaceSummary(tenantId:string, known?:Awaited<ReturnType<typeof workspaceIdentity>>) {
+ const identity=known??await workspaceIdentity();
  const summary=await withActorTenant(identity.userId,tenantId,async (db,roles)=>{
   const result=await db.query<{id:string;name:string;cluster_count:number;unread_bills:number}>(`
     SELECT t.id,t.name,

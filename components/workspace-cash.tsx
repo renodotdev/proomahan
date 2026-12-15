@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, Plus, Search } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Printer, Search } from "lucide-react";
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
 import WorkspaceModal from "@/components/workspace-modal";
@@ -143,20 +143,22 @@ function EntryForm({ url, options, close, done }: { url: string; options: Option
 }
 
 function PaymentForm({ url, close, done }: { url: string; close: () => void; done: (total: string) => Promise<void> }) {
-  const { tenant, userId, api } = useDashboard();
+  const { tenant, userId, api, identity } = useDashboard();
   const confirm = useConfirmation();
   const [key] = useState(() => crypto.randomUUID());
   const [request, setRequest] = useState<Record<string, unknown>>();
+  const [search, setSearch] = useState("");
   const options = useQuery({
     queryKey: [...cacheKeys.tenant(userId, tenant), "payment-options"],
-    queryFn: ({ signal }) => api<{ units: { id: string; code: string | null; label: string }[]; fees: Option[]; accounts: Option[] }>(`${url}?paymentOptions=1`, { signal }),
+    queryFn: ({ signal }) => api<{ units: { id: string; code: string | null; label: string; names: string }[]; fees: Option[]; accounts: Option[] }>(`${url}?paymentOptions=1`, { signal }),
   });
   const preview = useMutation({ mutationFn: (body: object) => api<SettlementResult>(url, { method: "POST", body: JSON.stringify(body) }) });
   const record = useMutation({
     mutationFn: (body: object) => api<SettlementResult>(url, { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: result => done(result.total),
   });
   const plan = preview.data;
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = (options.data?.units ?? []).filter(unit => words.every(word => `${unit.code} ${unit.label} ${unit.names}`.toLowerCase().includes(word)));
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -172,16 +174,38 @@ function PaymentForm({ url, close, done }: { url: string; close: () => void; don
     record.mutate({ ...request, apply: true });
   }
 
+  if (record.data && plan && request) {
+    const unit = options.data?.units.find(item => item.id === request.unitId);
+    const text = [`Kwitansi iuran ${identity.tenants.find(item => item.id === tenant)?.name ?? ""}`.trim(),
+      `Unit: ${unit ? `${unit.code ? `${unit.code} · ` : ""}${unit.label}` : "-"}`,
+      `Tanggal bayar: ${String(request.paidAt)}`,
+      ...plan.lines.map(line => `${label(line.period)} · ${line.fee}: ${rupiah.format(BigInt(line.amount))}`),
+      `Total: ${rupiah.format(BigInt(record.data.total))}`, "Diterima oleh pengurus. Terima kasih."].join("\n");
+    const finish = () => done(record.data!.total);
+    return <WorkspaceModal title="Pembayaran dicatat" icon={Check} busy={false} close={finish}>
+      <div className="form-body live-form workspace-guided-form">
+        <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Kirim kwitansi ini ke warga lewat WhatsApp atau cetak.</span></p>
+        <pre className="workspace-receipt">{text}</pre>
+      </div>
+      <div className="form-footer">
+        <button className="button secondary" type="button" onClick={() => window.print()}><Printer size={17} aria-hidden="true" />Cetak</button>
+        <a className="button secondary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle size={17} aria-hidden="true" />Kirim lewat WhatsApp</a>
+        <button className="button primary" type="button" onClick={finish}>Selesai</button>
+      </div>
+    </WorkspaceModal>;
+  }
+
   return <WorkspaceModal title="Catat pembayaran iuran" icon={HandCoins} busy={preview.isPending || record.isPending} close={close}>
     {options.isPending ? <p role="status">Memuat…</p> : options.error ? <p className="live-alert" role="alert">{options.error.message}</p> :
     <form onSubmit={review} onChange={() => preview.reset()}>
       <div className="form-body live-form workspace-guided-form">
-        <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Untuk uang yang diterima pengurus. Semua baris terbuka untuk iuran dan bulan yang dipilih ditandai lunas. Pembayaran di muka menerbitkan tagihan bulan itu lebih awal.</span></p>
-        <label className="field"><span>Unit</span><select name="unitId" required defaultValue="">
-          <option value="" disabled>Pilih unit</option>
-          {options.data!.units.map(unit => <option key={unit.id} value={unit.id}>{unit.code ? `${unit.code} · ` : ""}{unit.label}</option>)}
+        <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Pakai ini saat warga membayar iuran langsung ke pengurus. Pilih unit, centang iuran yang dibayar, lalu pilih bulan pertama dan terakhir yang dibayar. Tekan <strong>Pratinjau</strong> untuk melihat rinciannya sebelum dicatat.</span></p>
+        <label className="field"><span>Cari unit atau nama warga</span><input type="search" value={search} placeholder="Contoh: A08 atau Budi" onChange={event => setSearch(event.target.value)} /></label>
+        <label className="field"><span>Unit</span><select name="unitId" required key={search} defaultValue={found.length === 1 ? found[0].id : ""}>
+          <option value="" disabled>{found.length ? `Pilih unit (${found.length} cocok)` : "Tidak ada yang cocok"}</option>
+          {found.map(unit => <option key={unit.id} value={unit.id}>{unit.code ? `${unit.code} · ` : ""}{unit.label}{unit.names ? ` — ${unit.names}` : ""}</option>)}
         </select></label>
-        <fieldset className="field"><legend>Iuran</legend>
+        <fieldset className="field workspace-check-list"><legend>Iuran yang dibayar</legend>
           {options.data!.fees.map(fee => <label key={fee.id} className="live-check"><input type="checkbox" name="fee" value={fee.id} defaultChecked /> {fee.name}</label>)}
         </fieldset>
         <div className="workspace-form-columns">

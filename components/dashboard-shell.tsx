@@ -51,8 +51,9 @@ function DashboardContent({ userId, client, children }: { userId: string; client
     catch (error) { if (error instanceof ApiError && error.status === 401) leave("/sign-in"); throw error; }
   }, [leave]);
   const account = useQuery({ queryKey: cacheKeys.account(userId), staleTime: cacheTimes.account, queryFn: async ({ signal }) => {
-    const data = await api<Identity>("/api/workspace", { signal });
+    const data = await api<Identity & Partial<Summary>>("/api/workspace", { signal });
     if (data.userId !== userId) { leave("/workspace"); throw new Error("Akun berubah. Memuat ulang…"); }
+    if (data.selectedTenant && data.tenants[0]) client.setQueryData(cacheKeys.summary(userId, data.tenants[0].id), data);
     return data;
   } });
   const identity = account.data;
