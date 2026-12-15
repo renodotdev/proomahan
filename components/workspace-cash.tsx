@@ -21,6 +21,7 @@ const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long", year: "nume
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
 const shift = (month: string, by: number) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
 const label = (month: string) => monthLabel.format(new Date(`${month}-01`));
+const longDate = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 export default function WorkspaceCash() {
   const { tenant, userId, api } = useDashboard();
@@ -182,11 +183,15 @@ function PaymentForm({ url, close, done }: { url: string; close: () => void; don
 
   if (record.data && plan && request) {
     const unit = options.data?.units.find(item => item.id === request.unitId);
+    const account = options.data?.accounts.find(item => item.id === request.accountId);
     const text = [`Kwitansi iuran ${identity.tenants.find(item => item.id === tenant)?.name ?? ""}`.trim(),
       `Unit: ${unit ? `${unit.code ? `${unit.code} · ` : ""}${unit.label}` : "-"}`,
-      `Tanggal bayar: ${String(request.paidAt)}`,
+      `Dibayar oleh: ${record.data.payments.map(payment => payment.payer).join(", ") || "-"}`,
+      `Tanggal bayar: ${longDate.format(new Date(`${String(request.paidAt)}T00:00:00Z`))}`,
+      `Cara bayar: ${request.method === "bank_transfer" ? "Transfer bank" : "Tunai"}${account ? ` ke ${account.name}` : ""}`,
+      "",
       ...plan.lines.map(line => `${label(line.period)} · ${line.fee}: ${rupiah.format(BigInt(line.amount))}`),
-      `Total: ${rupiah.format(BigInt(record.data.total))}`, "Diterima oleh pengurus. Terima kasih."].join("\n");
+      `Total: ${rupiah.format(BigInt(record.data.total))}`, "", "Diterima oleh pengurus. Terima kasih."].join("\n");
     const finish = () => done(record.data!.total);
     return <WorkspaceModal title="Pembayaran dicatat" icon={Check} busy={false} close={finish}>
       <div className="form-body live-form workspace-guided-form">
