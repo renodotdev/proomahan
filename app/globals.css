@@ -275,3 +275,4 @@ input::placeholder,textarea::placeholder{color:#64766b;opacity:1}.footer-note{co
 .workspace-group-label{align-self:center;font-size:13px;color:#52665a;font-weight:600}
 .workspace-receipt{white-space:pre-wrap;font:14px/1.7 ui-monospace,Menlo,monospace;background:#f7faf8;border:1px solid #dfe7e2;border-radius:6px;padding:14px;color:#24382c}@media print{body *{visibility:hidden}.workspace-receipt,.workspace-receipt *{visibility:visible}.workspace-receipt{position:fixed;inset:0;border:0;background:#fff}}
 .live-section-heading{flex-wrap:wrap}.live-section-heading>h2{flex-shrink:0;white-space:nowrap}
+.workspace-field-error{display:flex;align-items:center;gap:8px;margin:-8px 0 16px;padding:10px 12px;background:#fdecec;border:1px solid #efb4b4;border-radius:6px;color:#a3262a;font-size:14px;font-weight:600;line-height:1.5}.workspace-field-error svg{flex:none}.field input[aria-invalid=true]{border-color:#d9534f}

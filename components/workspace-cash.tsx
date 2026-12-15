@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Printer, Search } from "lucide-react";
+import { BookOpen, CalendarDays, Check, CircleAlert, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Printer, Search } from "lucide-react";
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
 import WorkspaceModal from "@/components/workspace-modal";
@@ -256,8 +256,8 @@ function RedateForm({ entry, published, close, save }: { entry: Entry; published
       <div className="form-body live-form workspace-guided-form">
         <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Pilih tanggal uang benar-benar diterima atau dikeluarkan. Tanggal di bulan yang sudah dipublikasikan tidak dapat dipilih.</span></p>
         <p><strong>{entry.description}</strong><br />{entry.direction === "expense" ? "Keluar" : "Masuk"} {rupiah.format(BigInt(entry.amount))} · {entry.fund}</p>
-        <label className="field"><span>Tanggal transaksi</span><input type="date" required value={date} max={today} onChange={event => setDate(event.target.value)} />
-          {locked && <small role="alert">{label(date.slice(0, 7))} sudah dipublikasikan. Pilih tanggal di bulan lain.</small>}</label>
+        <label className="field"><span>Tanggal transaksi</span><input type="date" required value={date} max={today} onChange={event => setDate(event.target.value)} aria-invalid={locked} /></label>
+        {locked && <p className="workspace-field-error" role="alert"><CircleAlert size={18} aria-hidden="true" />{label(date.slice(0, 7))} sudah dipublikasikan. Pilih tanggal di bulan lain.</p>}
         {error && <p className="live-alert" role="alert">{error}</p>}
       </div>
       <div className="form-footer">
