@@ -278,3 +278,4 @@ input::placeholder,textarea::placeholder{color:#64766b;opacity:1}.footer-note{co
 .workspace-field-error{display:flex;align-items:center;gap:8px;margin:-8px 0 16px;padding:10px 12px;background:#fdecec;border:1px solid #efb4b4;border-radius:6px;color:#a3262a;font-size:14px;font-weight:600;line-height:1.5}.workspace-field-error svg{flex:none}.field input[aria-invalid=true]{border-color:#d9534f}
 .print-sheet{display:none}@media print{@page{margin:12mm}html,body{background:#fff!important}body>*:not(.print-sheet){display:none!important}.print-sheet{display:block!important;color:#000;font:12pt/1.6 ui-monospace,Menlo,monospace}.print-sheet pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit}.print-sheet small{display:block;margin-top:14pt;font-size:9pt;color:#555}}
 .workspace-receipt{max-height:50vh;overflow:auto}
+.live-modal>.form-footer,.live-modal>form>.form-footer{position:sticky;bottom:0;z-index:1}
