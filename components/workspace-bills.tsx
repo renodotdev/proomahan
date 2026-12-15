@@ -9,6 +9,7 @@ import { useDashboard } from "@/components/dashboard-shell";
 import { InvoicePayment } from "@/components/workspace-payments";
 import BillingGrid from "@/components/billing-grid";
 import WorkspaceModal from "@/components/workspace-modal";
+import PrintButton from "@/components/print-button";
 import { billingFrequencies, meterCharge, meterInput, occursInPeriod, type BillSchedule } from "@/lib/neon/invoice-input";
 import { cacheKeys } from "@/lib/client-cache";
 
@@ -411,6 +412,7 @@ function UnpaidList({ url, close }: { url: string; close: () => void }) {
     </div>
     <div className="form-footer">
       <button className="button secondary" type="button" disabled={!list.isSuccess} onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}><Copy size={17} aria-hidden="true" />{copied ? "Tersalin" : "Salin"}</button>
+      <PrintButton text={text} disabled={!list.isSuccess} />
       <a className="button primary" aria-disabled={!list.isSuccess} href={list.isSuccess ? `https://wa.me/?text=${encodeURIComponent(text)}` : undefined} target="_blank" rel="noreferrer"><MessageCircle size={17} aria-hidden="true" />Kirim lewat WhatsApp</a>
     </div>
   </WorkspaceModal>;

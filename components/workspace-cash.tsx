@@ -2,10 +2,11 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarDays, Check, CircleAlert, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Printer, Search } from "lucide-react";
+import { BookOpen, CalendarDays, Check, CircleAlert, ChevronLeft, ChevronRight, CircleHelp, Globe, HandCoins, MessageCircle, Plus, Search } from "lucide-react";
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
 import WorkspaceModal from "@/components/workspace-modal";
+import PrintButton from "@/components/print-button";
 import { cacheKeys } from "@/lib/client-cache";
 import type { SettlementResult } from "@/lib/neon/unit-payments";
 
@@ -193,7 +194,7 @@ function PaymentForm({ url, close, done }: { url: string; close: () => void; don
         <pre className="workspace-receipt">{text}</pre>
       </div>
       <div className="form-footer">
-        <button className="button secondary" type="button" onClick={() => window.print()}><Printer size={17} aria-hidden="true" />Cetak</button>
+        <PrintButton text={text} />
         <a className="button secondary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><MessageCircle size={17} aria-hidden="true" />Kirim lewat WhatsApp</a>
         <button className="button primary" type="button" onClick={finish}>Selesai</button>
       </div>
