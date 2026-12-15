@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
 import Link from "next/link";
-import { BookOpen, Building2, FileText, Globe, House, KeyRound, LogOut, Menu, ReceiptText, UsersRound, X, LayoutDashboard, Megaphone, ClipboardCheck } from "lucide-react";
+import { BookOpen, Building2, DoorOpen, ExternalLink, FileText, Globe, House, KeyRound, LogOut, Menu, ReceiptText, UsersRound, X, LayoutDashboard, Megaphone, ClipboardCheck } from "lucide-react";
 import type { CoreResource } from "@/lib/neon/core-input";
 
 export type WorkspaceView = CoreResource | "password" | "documents" | "bills" | "rentals" | "summary" | "bulletin" | "public-page" | "payments" | "cash";
@@ -34,24 +34,24 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
     drawer.current?.close();
     onChoose(resource);
   }
-  type Item = { view: WorkspaceView; label: string; icon: typeof House; href?: string; badge?: number };
+  type Item = { view: WorkspaceView | "public-site"; label: string; icon: typeof House; href?: string; badge?: number };
   const link = (view: string) => `/workspace?view=${view}`;
   const bills: Item = { view: "bills", label: canBill ? "Tagihan" : "Tagihan saya", icon: ReceiptText, href: "/bills", badge: unreadBills };
   const units: Item = { view: "units", label: canManage ? "Unit hunian" : "Hunian saya", icon: House };
   const people: Item = { view: "people", label: canManage ? "Warga" : "Profil saya", icon: UsersRound };
   const documents: Item = { view: "documents", label: "Dokumen saya", icon: FileText, href: "/documents" };
   const bulletin: Item = { view: "bulletin", label: "Papan pengumuman", icon: Megaphone, href: link("bulletin") };
-  // Grouped by job: money, residents and units, information, account.
+  const publicSite: Item = { view: "public-site", label: "Lihat halaman publik", icon: ExternalLink, href: "/" };
+  // Grouped by job: money, residents and units, information. Account actions sit by the account name.
   const groups: [string | null, Item[]][] = staff ? [
     [null, [{ view: "summary", label: "Ringkasan", icon: LayoutDashboard, href: link("summary") }]],
     ["Keuangan", canBill ? [bills, { view: "cash", label: "Buku kas", icon: BookOpen, href: link("cash") }, { view: "payments", label: "Verifikasi pembayaran", icon: ClipboardCheck, href: link("payments") }] : [bills]],
-    ["Warga & unit", [units, people, ...(canManage ? [{ view: "clusters" as const, label: "Klaster", icon: Building2 }] : []), { view: "rentals", label: "Unit sewa dan kosong", icon: House, href: link("rentals") }]],
-    ["Informasi", [bulletin, ...(superAdmin ? [{ view: "public-page" as const, label: "Atur halaman publik", icon: Globe, href: link("public-page") }] : [])]],
-    ["Akun", [documents]],
+    ["Warga & unit", [units, people, ...(canManage ? [{ view: "clusters" as const, label: "Klaster", icon: Building2 }] : []), { view: "rentals", label: "Sewa & kosong", icon: DoorOpen, href: link("rentals") }]],
+    ["Informasi", [bulletin, documents, ...(superAdmin ? [{ view: "public-page" as const, label: "Atur halaman publik", icon: Globe, href: link("public-page") }] : []), publicSite]],
   ] : [
-    [null, [bulletin]],
-    ["Data saya", [units, people, documents, bills]],
-    ["Akun", []],
+    [null, [bills]],
+    ["Data saya", [units, people, documents]],
+    ["Informasi", [bulletin, publicSite]],
   ];
   const item = ({ view, label, icon: Icon, href, badge }: Item) => {
     const current = active === view;
@@ -62,18 +62,18 @@ export default function WorkspaceNavigation({ active, staff, superAdmin, unreadB
   };
   const content = <>
     <Link href="/" className="live-brand" onClick={() => drawer.current?.close()}>proomahan<span>.</span></Link>
-    <div className="workspace-nav-heading"><span className="eyebrow">{staff ? "ADMINISTRASI" : "RUANG WARGA"}</span><strong>{name || "Memuat akun…"}</strong></div>
+    <div className="workspace-nav-heading"><span className="eyebrow">{staff ? "ADMINISTRASI" : "RUANG WARGA"}</span><strong>{name || "Memuat akun…"}</strong>
+      <div className="workspace-account-actions">
+        <button type="button" className={`button secondary compact ${active === "password" ? "active" : ""}`} aria-current={active === "password" ? "page" : undefined} disabled={disabled} onClick={() => { drawer.current?.close(); onPassword(); }}><KeyRound size={15} />Kata sandi</button>
+        <button type="button" className="button secondary compact" onClick={() => { drawer.current?.close(); onSignOut(); }}><LogOut size={15} />Keluar</button>
+      </div>
+    </div>
     <nav aria-label="Menu dashboard">
       {groups.map(([title, items]) => <div key={title ?? "top"} style={{ display: "contents" }}>
         {title && <span className="workspace-nav-label">{title}</span>}
         {items.map(item)}
-        {title === "Akun" && <>
-          <button type="button" className={`nav-item ${active === "password" ? "active" : ""}`} aria-current={active === "password" ? "page" : undefined} disabled={disabled} onClick={() => { drawer.current?.close(); onPassword(); }}><KeyRound size={18} />Ubah kata sandi</button>
-          <Link href="/" className="nav-item" onClick={() => drawer.current?.close()}><Globe size={18} />Lihat halaman publik</Link>
-        </>}
       </div>)}
     </nav>
-    <button type="button" className="nav-item workspace-sign-out" onClick={() => { drawer.current?.close(); onSignOut(); }}><LogOut size={18} />Keluar</button>
   </>;
   return <>
     <aside className="workspace-sidebar" aria-label="Navigasi dashboard">{content}</aside>

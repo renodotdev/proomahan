@@ -279,3 +279,22 @@ input::placeholder,textarea::placeholder{color:#64766b;opacity:1}.footer-note{co
 .print-sheet{display:none}@media print{@page{margin:12mm}html,body{background:#fff!important}body>*:not(.print-sheet){display:none!important}.print-sheet{display:block!important;color:#000;font:12pt/1.6 ui-monospace,Menlo,monospace}.print-sheet pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit}.print-sheet small{display:block;margin-top:14pt;font-size:9pt;color:#555}}
 .workspace-receipt{max-height:50vh;overflow:auto}
 .live-modal>.form-footer,.live-modal>form>.form-footer{position:sticky;bottom:0;z-index:1}
+.workspace-account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.workspace-account-actions .button{flex:1 1 auto;justify-content:center}
+.workspace-account-actions .button.active{background:#dff1ea;color:#165a47;border-color:#80b3a3}
+@media(min-width:761px){.workspace-sidebar .nav-item{min-height:38px;padding-block:8px}.workspace-sidebar .workspace-nav-label{margin:16px 13px 6px}.workspace-sidebar .workspace-nav-heading{margin:20px 12px 12px}.workspace-sidebar nav{padding-bottom:12px}}
+/* One look for every form control, button size and table across the dashboard. */
+:is(.live-shell,.modal) :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea){min-height:44px;border-radius:7px;font-size:14px}
+:is(.live-shell,.modal) .live-search input{min-height:0;border-radius:0}
+.live-search{border-radius:7px}
+:is(.live-shell,.modal) .button{font-size:13px}
+:is(.live-shell,.modal) .button.compact{min-height:40px;padding:8px 12px;font-size:12px}
+.table-action{min-height:36px;font-size:12px}
+.table-scroll caption{text-align:left;caption-side:top;padding:0 0 8px}
+.table-scroll{background:linear-gradient(90deg,#fff 30%,#fff0) left/40px 100% no-repeat local,linear-gradient(270deg,#fff 30%,#fff0) right/40px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,#00000024,#0000) left/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,#00000024,#0000) right/14px 100% no-repeat scroll}
+@media(max-width:760px){
+ :is(.portal-actions,.live-section-actions,.workspace-bill-filters)>.button:not([aria-label]){flex:1 1 auto;justify-content:center}
+ :is(.portal-actions,.workspace-bill-filters)>.workspace-group-label{flex-basis:100%}
+ .workspace-cluster-filter .field{flex-basis:100%}
+ :is(.live-shell,.modal) .button.compact{min-height:44px}
+}
