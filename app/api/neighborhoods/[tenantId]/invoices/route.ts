@@ -1,6 +1,7 @@
 import { getVerifiedSession } from "@/lib/neon/auth-server";
 import { createBillSchedule } from "@/lib/neon/bill-schedules";
 import { changeInvoice, listInvoices } from "@/lib/neon/invoices";
+import { issueMonth } from "@/lib/neon/billing-runs";
 import { apiError, assertSameOrigin, jsonBody } from "@/lib/neon/request";
 import { DatabaseAccessError } from "@/lib/neon/tenant-context";
 
@@ -31,7 +32,7 @@ export async function POST(request: Request, { params }: Context) {
     if (!session?.user) throw new DatabaseAccessError("Silakan masuk terlebih dahulu.", 401);
     const { tenantId } = await params;
     const body = await jsonBody(request);
-    const change = body.action === "create-schedule" ? createBillSchedule : changeInvoice;
+    const change = body.action === "create-schedule" ? createBillSchedule : body.action === "issue-month" ? issueMonth : changeInvoice;
     return Response.json(await change(session.user.id, tenantId, body), { headers });
   } catch (error) {
     const failure = error as { code?: string; constraint?: string; message?: string };

@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfirmation } from "@/components/action-confirmation";
 import { useDashboard } from "@/components/dashboard-shell";
 import { InvoicePayment } from "@/components/workspace-payments";
+import BillingGrid from "@/components/billing-grid";
 import WorkspaceModal from "@/components/workspace-modal";
 import { billingFrequencies, meterCharge, meterInput, occursInPeriod, type BillSchedule } from "@/lib/neon/invoice-input";
 import { cacheKeys } from "@/lib/client-cache";
@@ -38,6 +39,8 @@ function BillsList() {
   const staff = summary?.roles.some(role => role === "super_admin" || role === "billing_admin");
   const [configuring, setConfiguring] = useState(false);
   const [editor, setEditor] = useState<{ invoice?: Invoice }>();
+  const [issuing, setIssuing] = useState(false);
+  const [grid, setGrid] = useState(false);
   const [notice, setNotice] = useState("");
   const url = `/api/neighborhoods/${tenant}/invoices`;
   const billKey = [...cacheKeys.tenant(userId, tenant), "invoices"];
@@ -69,12 +72,17 @@ function BillsList() {
     <section className="panel live-panel workspace-billing">
       <div className="live-section-heading">
         <h2 className="workspace-icon-label"><ReceiptText size={21} aria-hidden="true" />{query.isSuccess && !canManage ? "Tagihan saya" : "Tagihan"}</h2>
-        {canManage && <button className="button primary" onClick={() => setEditor({})}><ReceiptText size={17} aria-hidden="true" />Catat tagihan</button>}
+        {canManage && <div className="portal-actions">
+          <button className="button secondary" onClick={() => setIssuing(true)}><CalendarPlus size={17} aria-hidden="true" />Terbitkan bulan</button>
+          <button className="button primary" onClick={() => setEditor({})}><ReceiptText size={17} aria-hidden="true" />Catat tagihan</button>
+        </div>}
       </div>
       {staff && <div className="portal-actions" role="group" aria-label="Tampilan tagihan">
-        <button className="button secondary compact" aria-pressed={!mine} onClick={() => { setMineOverride(false); setPage(1); }}>Tagihan lingkungan</button>
-        <button className="button secondary compact" aria-pressed={mine} onClick={() => { setMineOverride(true); setPage(1); }}>Tagihan saya</button>
+        <button className="button secondary compact" aria-pressed={grid} onClick={() => { setGrid(true); setMineOverride(false); }}>Matriks</button>
+        <button className="button secondary compact" aria-pressed={!mine && !grid} onClick={() => { setGrid(false); setMineOverride(false); setPage(1); }}>Tagihan lingkungan</button>
+        <button className="button secondary compact" aria-pressed={mine && !grid} onClick={() => { setGrid(false); setMineOverride(true); setPage(1); }}>Tagihan saya</button>
       </div>}
+      {grid && canManage ? <BillingGrid url={url} /> : <>
       <div className="workspace-bill-filters" role="group" aria-label="Filter tagihan">
         <button className="button secondary compact" aria-pressed={status === "ongoing"} onClick={() => { setStatus("ongoing"); setPage(1); }}><Clock3 size={16} aria-hidden="true" />Sedang berjalan</button>
         <button className="button secondary compact" aria-pressed={status === "all"} onClick={() => { setStatus("all"); setPage(1); }}><Archive size={16} aria-hidden="true" />Semua tagihan</button>
@@ -95,6 +103,7 @@ function BillsList() {
         <span>Halaman {page}</span>
         <button className="button secondary compact" disabled={!query.data.hasNext} onClick={() => setPage(page + 1)}>Berikutnya<ChevronRight size={16} aria-hidden="true" /></button>
       </div></div>}
+      </>}
     </section>
     {canManage && <section className="panel live-panel workspace-billing workspace-schedule-panel">
       <div className="live-section-heading">
@@ -114,6 +123,13 @@ function BillsList() {
       </ul> : <div className="live-empty"><CalendarDays size={28} aria-hidden="true" /><h3>Belum ada jadwal tagihan</h3></div>)}
     </section>}
     {paymentInvoice && <InvoicePayment invoice={paymentInvoice} close={() => setPaymentInvoice(undefined)} />}
+    {issuing && canManage && <MonthIssuer url={url} close={() => setIssuing(false)} onIssued={async bills => {
+      setNotice(`${bills} tagihan bulanan diterbitkan.`);
+      setIssuing(false);
+      setPage(1);
+      await Promise.all([client.invalidateQueries({ queryKey: billKey }),
+        client.invalidateQueries({ queryKey: cacheKeys.summary(userId, tenant) })]);
+    }} />}
     {configuring && canManage && catalog.isSuccess && <ScheduleEditor url={url} close={() => setConfiguring(false)} onSaved={async () => {
       setNotice("Jadwal tagihan tersimpan.");
       setConfiguring(false);
@@ -304,6 +320,71 @@ function ScheduleEditor({ url, close, onSaved }: { url: string; close: () => voi
       <div className="form-footer">
         <button className="button secondary" type="button" onClick={close} disabled={mutation.isPending}>Batal</button>
         <button className="button primary" disabled={mutation.isPending}><Check size={17} aria-hidden="true" />{mutation.isPending ? "Menyimpan…" : "Simpan jadwal"}</button>
+      </div>
+    </form>
+  </WorkspaceModal>;
+}
+
+type MonthPreview = {
+  key: string; bills: number; lines: number; total: string;
+  fees: { name: string; count: number; total: string }[];
+  skipped: { noPayer: string[]; manualBill: string[]; alreadyBilled: number; exempt: number; vacant: number };
+};
+
+function MonthIssuer({ url, close, onIssued }: { url: string; close: () => void; onIssued: (bills: number) => Promise<void> }) {
+  const { api } = useDashboard();
+  const confirm = useConfirmation();
+  const [form, setForm] = useState<{ period: string; issueDate: string; dueDate: string }>();
+  const preview = useMutation({
+    mutationFn: (body: object) => api<MonthPreview>(url, { method: "POST", body: JSON.stringify({ ...body, action: "issue-month" }) }),
+  });
+  const issue = useMutation({
+    mutationFn: (body: object) => api<MonthPreview>(url, { method: "POST", body: JSON.stringify({ ...body, action: "issue-month", apply: true }) }),
+    onSuccess: result => onIssued(result.bills),
+  });
+  const plan = preview.data;
+  const { skipped } = plan ?? {};
+
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget)) as { period: string; issueDate: string; dueDate: string };
+    setForm(data);
+    preview.mutate(data);
+  }
+  async function submit() {
+    if (!plan || !form) return;
+    const label = periodFormat.format(new Date(`${form.period}-01`));
+    if (!await confirm({ title: "Terbitkan tagihan bulanan?", description: `${plan.bills} tagihan ${label} senilai ${rupiah.format(BigInt(plan.total))}. Tagihan yang sudah terbit tidak dapat diubah, hanya dibatalkan.`, confirmLabel: "Terbitkan" })) return;
+    issue.mutate({ ...form, key: plan.key });
+  }
+
+  return <WorkspaceModal title="Terbitkan tagihan bulanan" icon={CalendarPlus} busy={preview.isPending || issue.isPending} close={close}>
+    <form onSubmit={review} onChange={() => preview.reset()}>
+      <div className="form-body live-form workspace-guided-form">
+        <p className="workspace-help"><CircleHelp size={18} aria-hidden="true" /><span>Satu tagihan per unit berisi semua iuran terjadwal yang berlaku pada bulan itu. Iuran yang sudah ditagih, unit fasilitas umum, dan iuran yang dilewati untuk unit kosong tidak ditagih lagi.</span></p>
+        <label className="field"><span>Bulan tagihan</span><input name="period" type="month" placeholder="YYYY-MM" required max={yearMonth.format(new Date())} /></label>
+        <div className="workspace-form-columns">
+          <label className="field"><span>Tanggal terbit</span><input name="issueDate" type="date" required /></label>
+          <label className="field"><span>Jatuh tempo</span><input name="dueDate" type="date" required /></label>
+        </div>
+        {plan && <section className="workspace-form-section" aria-live="polite">
+          <h3 className="workspace-icon-label"><ReceiptText size={18} aria-hidden="true" />{plan.bills} tagihan · {rupiah.format(BigInt(plan.total))}</h3>
+          <ul>{plan.fees.map(fee => <li key={fee.name}>{fee.name}: {fee.count} unit · {rupiah.format(BigInt(fee.total))}</li>)}</ul>
+          {skipped && <ul>
+            {skipped.alreadyBilled > 0 && <li>{skipped.alreadyBilled} iuran sudah ditagih sebelumnya</li>}
+            {skipped.vacant > 0 && <li>{skipped.vacant} iuran dilewati karena unit kosong</li>}
+            {skipped.exempt > 0 && <li>{skipped.exempt} iuran tidak berlaku (pengecualian unit)</li>}
+            {skipped.noPayer.length > 0 && <li>Tanpa penanggung tercatat: {skipped.noPayer.join(", ")}</li>}
+            {skipped.manualBill.length > 0 && <li>Sudah punya tagihan iuran lain bulan ini: {skipped.manualBill.join(", ")}</li>}
+          </ul>}
+        </section>}
+        {(preview.error || issue.error) && <p className="live-alert" role="alert">{(preview.error || issue.error)?.message}</p>}
+      </div>
+      <div className="form-footer">
+        <button className="button secondary" type="button" onClick={close} disabled={issue.isPending}>Batal</button>
+        {plan && plan.bills > 0
+          ? <button className="button primary" type="button" onClick={submit} disabled={issue.isPending}><Check size={17} aria-hidden="true" />{issue.isPending ? "Menerbitkan…" : "Terbitkan"}</button>
+          : <button className="button primary" disabled={preview.isPending}><Search size={17} aria-hidden="true" />{preview.isPending ? "Menghitung…" : plan ? "Tidak ada yang ditagih" : "Pratinjau"}</button>}
       </div>
     </form>
   </WorkspaceModal>;

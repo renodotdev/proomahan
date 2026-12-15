@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 import { realDate } from "./core-input.ts";
 import { invoiceInput, meterCharge, meterInput, occursInPeriod } from "./invoice-input.ts";
 import { billingStaff, getBillSchedules } from "./bill-schedules.ts";
+import { billingGrid } from "./billing-grid.ts";
 import { DatabaseAccessError, validUuid, withActorTenant } from "./tenant-context.ts";
 
 async function recipients(db: PoolClient, tenant: string, selection: { search: string } | { unit: string; person: string }) {
@@ -38,6 +39,7 @@ async function recipients(db: PoolClient, tenant: string, selection: { search: s
 }
 
 export async function listInvoices(actor: string, tenant: string, params: URLSearchParams) {
+  if (params.has("gridStart")) return billingGrid(actor, tenant, params);
   if (params.has("schedules")) {
     return withActorTenant(actor, tenant, async db => ({ schedules: await getBillSchedules(db, tenant) }), billingStaff);
   }

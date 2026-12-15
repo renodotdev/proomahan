@@ -42,7 +42,9 @@ Phase A is implemented by `db/migrations/0013_workbook_alignment.sql` and `npm r
 ### B. Billing (after A; parallel with C)
 4. "Issue month": one three-line bill per eligible unit through `billing_runs`; repeat runs create nothing new.
 5. Unit × month grid in the live app, filtered by cluster, status and search.
-6. Starting-arrears bills from the workbook's previous-arrears columns.
+6. Starting-arrears bills from the workbook's previous-arrears columns. **On hold:** every arrears cell in the workbook is blank ("belum diketahui"). Until it has numbers, record a known arrear with **Catat tagihan → Iuran manual** for a month before Nov 2026, so it does not block that month's bulk bill.
+
+Steps 4–5 are implemented: **Terbitkan bulan** (`issue-month` on the invoices API, planned by `lib/billing-run.ts`) and the **Matriks** view (`lib/neon/billing-grid.ts`, `components/billing-grid.tsx`).
 
 ### C. Payments and cash (after A)
 7. One payment allocated across lines on several bills; each line's money goes to its fund.
